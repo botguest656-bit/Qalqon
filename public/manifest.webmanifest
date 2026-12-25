@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "QALQON — Tavsiyanoma testiga tayyorlan",
+  "short_name": "Qalqon",
+  "description": "Muddatli harbiy xizmatçilarni imtiyozli tavsiyanoma testiga tayyorlovçi mustaqil öquv platformasi.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#07100D",
+  "theme_color": "#07100D",
+  "lang": "uz",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1182,12 +1182,12 @@ export function toNewUzbekAlphabet(input: string): string {
     });
   }
 
-  // Handle legacy o'/o‘/ö -> ō, g'/g‘ -> ğ, sh -> ş, ch -> ç
+  // Handle legacy o'/o‘/ō -> ö, g'/g‘ -> ğ, sh -> ş, ch -> ç while preserving apostrophes (ma'naviy, ta'lim, e'lon)
   out = out
-    .replace(/O['’‘ʻʼ`]/g, 'Ō')
-    .replace(/o['’‘ʻʼ`]/g, 'ō')
-    .replace(/Ö/g, 'Ō')
-    .replace(/ö/g, 'ō')
+    .replace(/O['’‘ʻʼ`]/g, 'Ö')
+    .replace(/o['’‘ʻʼ`]/g, 'ö')
+    .replace(/Ō/g, 'Ö')
+    .replace(/ō/g, 'ö')
     .replace(/G['’‘ʻʼ`]/g, 'Ğ')
     .replace(/g['’‘ʻʼ`]/g, 'ğ')
     .replace(/SH/g, 'Ş')
@@ -1198,6 +1198,28 @@ export function toNewUzbekAlphabet(input: string): string {
     .replace(/ch/g, 'ç');
 
   return out.replace(/\uE000(\d+)\uE001/g, (_m, idx) => saved[Number(idx)] ?? '');
+}
+
+/**
+ * Cross-alphabet search normalizer: sh=ş, ch=ç, o'=ö=ō, g'=ğ, ignores apostrophe variants.
+ * Enables old-spelling queries to find new-spelling content and vice versa.
+ */
+export function normalizeUzSearch(input: string): string {
+  if (!input) return '';
+  return input
+    .toLowerCase()
+    .replace(/[’‘ʻʼ`]/g, "'")
+    .replace(/o'/g, 'o')
+    .replace(/[öō]/g, 'o')
+    .replace(/g'/g, 'g')
+    .replace(/ğ/g, 'g')
+    .replace(/sh/g, 's')
+    .replace(/ş/g, 's')
+    .replace(/ch/g, 'c')
+    .replace(/ç/g, 'c')
+    .replace(/'/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function convertTranslationsToNewUzbek<T>(value: T): T {

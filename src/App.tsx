@@ -10,6 +10,7 @@ import { DashboardView } from './components/DashboardView';
 import { EncyclopediaView } from './components/EncyclopediaView';
 import { ExamView } from './components/ExamView';
 import { HomeView } from './components/HomeView';
+import { LegalView } from './components/LegalView';
 import { LoginGate } from './components/LoginGate';
 import { Navbar } from './components/Navbar';
 import { StudyView } from './components/StudyView';
@@ -20,7 +21,10 @@ import { TsLogo } from './components/TsLogo';
 import { localizeText, TRANSLATIONS } from './data/i18n';
 import { QUESTION_BANK } from './data/questionBank';
 import {
+  DIAGNOSTIC_DURATION_SEC,
+  LEGAL_META,
   MAX_ADMINS,
+  OFFICIAL_SIM_DURATION_SEC,
   OWNER_EMAIL,
   PENDING_REVIEW_QUESTIONS,
   SECTION_ORDER,
@@ -45,6 +49,8 @@ import type {
 } from './types/qalqon';
 import {
   buildCsvExport,
+  buildDailyChallenge10,
+  buildDiagnostic20,
   buildNumberedTicket50,
   buildShuffledExam100,
   buildWeakAreaQuiz,
@@ -54,6 +60,8 @@ import {
   playTimerBeep,
   shuffleArray,
 } from './utils/qalqonLogic';
+
+const ACTIVE_SESSION_KEY = 'qalqon_active_session_v1';
 
 const PER_QUESTION_LIMIT_SEC = 45;
 const PASS_THRESHOLD_PCT = 70;
@@ -139,10 +147,31 @@ const EMPTY_SESSION: ExamSession = {
   timeSpent: {},
 };
 
+function loadActiveSession(): ExamSession {
+  try {
+    const raw = window.localStorage.getItem(ACTIVE_SESSION_KEY);
+    if (!raw) return EMPTY_SESSION;
+    const parsed = JSON.parse(raw) as Partial<ExamSession>;
+    if (parsed && parsed.active && Array.isArray(parsed.items) && parsed.items.length > 0 && !parsed.finished) {
+      return {
+        ...EMPTY_SESSION,
+        ...parsed,
+        answers: parsed.answers && typeof parsed.answers === 'object' ? parsed.answers : {},
+        flagged: parsed.flagged && typeof parsed.flagged === 'object' ? parsed.flagged : {},
+        timeSpent: parsed.timeSpent && typeof parsed.timeSpent === 'object' ? parsed.timeSpent : {},
+      };
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return EMPTY_SESSION;
+}
+
 export default function App() {
   const [state, setState] = useState<AppState>(() => loadPersistedState());
   const [page, setPage] = useState<PageId>('home');
-  const [session, setSession] = useState<ExamSession>(EMPTY_SESSION);
+  const [showLogin, setShowLogin] = useState(false);
+  const [session, setSession] = useState<ExamSession>(() => loadActiveSession());
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [confettiTrigger, setConfettiTrigger] = useState(0);
 
@@ -202,6 +231,19 @@ export default function App() {
   useEffect(() => {
     persistState(state);
   }, [state]);
+
+  // Persist active exam session locally so offline/disconnect never loses answers
+  useEffect(() => {
+    try {
+      if (session.active && !session.finished && session.items.length > 0) {
+        window.localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(session));
+      } else {
+        window.localStorage.removeItem(ACTIVE_SESSION_KEY);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [session]);
 
   // Initial server auth status check (no Firebase Console Email/Password dependency)
   useEffect(() => {
@@ -345,6 +387,8 @@ export default function App() {
             score: res.correct,
             total: res.total,
             pct: res.pct,
+            weightedScore: res.weightedScore,
+            maxWeightedScore: res.maxWeightedScore,
             durationSec,
             avgSecPerQ,
             sectionTime,
@@ -446,6 +490,7 @@ export default function App() {
         setAuthToken(setupData.token);
         setAuthUser(setupData.user);
         setNeedsSetup(false);
+        setShowLogin(false);
         showToast(`${setupData.user.login} (${setupData.user.role}) ✓`);
         return;
       }
@@ -463,6 +508,7 @@ export default function App() {
       setAuthToken(data.token);
       setAuthUser(data.user);
       setNeedsSetup(false);
+      setShowLogin(false);
       showToast(`${data.user.login} (${data.user.role}) ✓`);
     } catch {
       setAuthError('Server bilan bog‘lanishda xatolik yuz berdi.');
@@ -524,28 +570,41 @@ export default function App() {
       items,
       t.fmt100Title,
       false,
-      items.length * PER_QUESTION_LIMIT_SEC,
-      PER_QUESTION_LIMIT_SEC
+      OFFICIAL_SIM_DURATION_SEC,
+      90
     );
   }, [approved, startExam, t.fmt100Title]);
 
+  const startDiagnostic20 = useCallback(() => {
+    const items = buildDiagnostic20(approved);
+    startExam(
+      items,
+      'Bepul diagnostika (20 savol)',
+      false,
+      DIAGNOSTIC_DURATION_SEC,
+      45
+    );
+  }, [approved, startExam]);
+
   const startDaily10 = useCallback(() => {
-    const items = shuffleArray(approved).slice(0, 10).map((q) => ({
-      ...q,
-      options: shuffleArray(q.options),
-    }));
+    const items = buildDailyChallenge10(approved);
     startExam(items, 'Kunlik 10 savol', true, 10 * PER_QUESTION_LIMIT_SEC, PER_QUESTION_LIMIT_SEC);
   }, [approved, startExam]);
 
   const navigate = useCallback(
     (target: PageId) => {
+      if (target === 'admin' && !isRealOwner && effectiveRole !== 'ADMIN') {
+        setShowLogin(true);
+        return;
+      }
+      setShowLogin(false);
       setPage(target);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       if (target === 'exam' && !session.active) {
         startExam100();
       }
     },
-    [session.active, startExam100]
+    [session.active, startExam100, isRealOwner, effectiveRole]
   );
 
   const handleLangChange = (lang: LangCode) => {
@@ -566,19 +625,19 @@ export default function App() {
     showToast(`${t.roleLabel}: ${lbl}`);
   };
 
-  const handlePracticeTopic = (topicId: string) => {
+  const handlePracticeTopic = (topicId: string, limit = 10) => {
     const pool = shuffleArray(approved.filter((q) => q.topic === topicId));
     if (pool.length === 0) {
-      showToast('Bu bo‘limdagi savollar hozircha tekshiruv navbatida.');
+      showToast('Bu bölimdagi savollar hozirça tekşiruv navbatida.');
       return;
     }
-    const batch = pool.slice(0, 25).map((q) => ({
+    const batch = pool.slice(0, limit).map((q) => ({
       ...q,
       options: shuffleArray(q.options),
     }));
     startExam(
       batch,
-      `${topicId} — Mashq (${batch.length})`,
+      `${topicId} — Maşq (${batch.length})`,
       true,
       batch.length * PER_QUESTION_LIMIT_SEC,
       PER_QUESTION_LIMIT_SEC
@@ -926,27 +985,29 @@ export default function App() {
   const handleResetLocalProgress = () => {
     try {
       window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem(ACTIVE_SESSION_KEY);
     } catch {
       // Ignore storage error
     }
     setState(createInitialState());
+    setSession(EMPTY_SESSION);
     showToast(t.adminReset);
   };
 
   // Loading shell while checking server auth status
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#060914] flex flex-col items-center justify-center gap-4 text-slate-300">
+      <div className="min-h-screen bg-[#07100D] flex flex-col items-center justify-center gap-4 text-[#D6C7A9]">
         <TsLogo size={52} />
-        <div className="text-sm font-extrabold tracking-[0.2em] text-gradient-aurora">
+        <div className="text-sm font-extrabold tracking-[0.2em] text-[#E7C46A]">
           QALQON...
         </div>
       </div>
     );
   }
 
-  // Outer Restricted Login Gate
-  if (!authUser || !isAuthorized) {
+  // Optional Login Screen (only shown when user clicks "Tizimga kiriş" or opens Admin)
+  if (showLogin && !isAuthorized) {
     return (
       <>
         <LoginGate
@@ -956,14 +1017,18 @@ export default function App() {
           authError={authError}
           onLangChange={handleLangChange}
           onSignIn={handleSignIn}
+          onBack={() => setShowLogin(false)}
         />
         <Toast message={toastMsg ? localizeText(toastMsg, state.lang) : null} />
       </>
     );
   }
 
+  const lastTestScore110 =
+    state.history.find((h) => typeof h.weightedScore === 'number')?.weightedScore ?? undefined;
+
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col bg-[#07100D]">
       <ConfettiCanvas trigger={confettiTrigger} />
 
       <Navbar
@@ -972,12 +1037,20 @@ export default function App() {
         lang={state.lang}
         effectiveRole={effectiveRole}
         isRealOwner={isRealOwner}
-        userEmail={authUser.role === 'OWNER' ? authUser.login : `${authUser.login} (${authUser.rank})`}
+        isAuthenticated={isAuthorized}
+        userEmail={
+          authUser
+            ? authUser.role === 'OWNER'
+              ? authUser.login
+              : `${authUser.login} (${authUser.rank})`
+            : ''
+        }
         onNavigate={navigate}
         onLangChange={handleLangChange}
         onPreviewRoleChange={handlePreviewRoleChange}
         onStartExam={startExam100}
         onSignOut={() => void handleSignOut()}
+        onOpenLogin={() => setShowLogin(true)}
       />
 
       <main className="flex-1">
@@ -987,11 +1060,17 @@ export default function App() {
             lang={state.lang}
             approvedCount={approved.length}
             pendingCount={pending.length}
+            streak={state.streak}
+            xp={state.xp}
+            lastTestScore110={lastTestScore110}
+            isAuthenticated={isAuthorized}
+            onStartDiagnostic20={startDiagnostic20}
             onStartExam100={startExam100}
             onStartDaily10={startDaily10}
             onStartTicket1={() => handleLaunchNumberedTicket(1, 'full50', 1)}
             onNavigate={navigate}
-            onPracticeTopic={handlePracticeTopic}
+            onPracticeTopic={(id) => handlePracticeTopic(id, 10)}
+            onOpenLogin={() => setShowLogin(true)}
           />
         )}
 
@@ -1001,7 +1080,7 @@ export default function App() {
             lang={state.lang}
             approvedQuestions={approved}
             mistakes={state.mistakes}
-            onPracticeTopic={handlePracticeTopic}
+            onPracticeTopic={(id) => handlePracticeTopic(id, 25)}
           />
         )}
 
@@ -1122,67 +1201,74 @@ export default function App() {
             onResetLocalProgress={handleResetLocalProgress}
           />
         )}
+        {page === 'legal' && (
+          <LegalView
+            lang={state.lang}
+            onResetLocalData={handleResetLocalProgress}
+            onGoHome={() => navigate('home')}
+          />
+        )}
       </main>
 
-      {/* 4-column Aurora Footer (WITHOUT "Ziddiyatlar hisoboti") */}
-      <footer className="border-t border-white/10 bg-[#060914]/95 py-12 mt-14 no-print">
+      {/* 4-column Deep Green-Black Tactical Footer */}
+      <footer className="border-t border-[#D4A843]/15 bg-[#07100D] py-12 mt-14 no-print">
         <div className="max-w-[1240px] mx-auto px-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pb-8 border-b border-white/[0.08]">
             <div>
               <div className="flex items-center gap-3 mb-3">
                 <TsLogo size={38} />
                 <div>
-                  <div className="text-slate-100 font-extrabold tracking-[0.14em]">QALQON</div>
-                  <div className="text-[11px] font-semibold text-sky-400">{t.brandSub}</div>
+                  <div className="text-[#E7C46A] font-extrabold tracking-[0.14em]">QALQON</div>
+                  <div className="text-[11px] font-semibold text-[#49A57D]">{t.brandSub}</div>
                 </div>
               </div>
-              <p className="text-xs text-slate-400 leading-relaxed">{t.footerDesc}</p>
+              <p className="text-xs text-[#A8B6AD] leading-relaxed">{localizeText(LEGAL_META.disclaimer, state.lang)}</p>
             </div>
 
             <div>
-              <h4 className="text-xs font-bold uppercase tracking-[0.08em] text-rose-400 mb-3">
+              <h4 className="text-xs font-bold uppercase tracking-[0.08em] text-[#D4A843] mb-3">
                 {t.footerColPlatform}
               </h4>
-              <ul className="space-y-2 text-xs text-slate-400">
+              <ul className="space-y-2 text-xs text-[#A8B6AD]">
                 <li>
-                  <button type="button" onClick={() => navigate('home')} className="hover:text-white transition-colors cursor-pointer">
+                  <button type="button" onClick={() => navigate('home')} className="hover:text-[#F5F2EB] transition-colors cursor-pointer">
                     {t.navHome}
                   </button>
                 </li>
                 <li>
-                  <button type="button" onClick={() => navigate('topics')} className="hover:text-white transition-colors cursor-pointer">
+                  <button type="button" onClick={() => navigate('topics')} className="hover:text-[#F5F2EB] transition-colors cursor-pointer">
                     {t.navTopics}
                   </button>
                 </li>
                 <li>
-                  <button type="button" onClick={() => navigate('tickets')} className="hover:text-white transition-colors cursor-pointer">
+                  <button type="button" onClick={() => navigate('tickets')} className="hover:text-[#F5F2EB] transition-colors cursor-pointer">
                     {t.navTickets}
                   </button>
                 </li>
                 <li>
-                  <button type="button" onClick={() => navigate('encyclopedia')} className="hover:text-white transition-colors cursor-pointer">
+                  <button type="button" onClick={() => navigate('encyclopedia')} className="hover:text-[#F5F2EB] transition-colors cursor-pointer">
                     {t.navEnc}
                   </button>
                 </li>
                 <li>
-                  <button type="button" onClick={() => navigate('study')} className="hover:text-white transition-colors cursor-pointer">
-                    {t.navStudy}
+                  <button type="button" onClick={() => navigate('legal')} className="hover:text-[#E7C46A] transition-colors cursor-pointer">
+                    {localizeText('Huquqiy va maxfiylik', state.lang)}
                   </button>
                 </li>
               </ul>
             </div>
 
             <div>
-              <h4 className="text-xs font-bold uppercase tracking-[0.08em] text-sky-400 mb-3">
+              <h4 className="text-xs font-bold uppercase tracking-[0.08em] text-[#D6C7A9] mb-3">
                 {t.footerColSections}
               </h4>
-              <ul className="space-y-2 text-xs text-slate-400">
+              <ul className="space-y-2 text-xs text-[#A8B6AD]">
                 {SECTION_ORDER.map((sec) => (
                   <li key={sec}>
                     <button
                       type="button"
                       onClick={() => handlePracticeSection(sec)}
-                      className="hover:text-white transition-colors cursor-pointer"
+                      className="hover:text-[#F5F2EB] transition-colors cursor-pointer"
                     >
                       {t.sections[sec]}
                     </button>
@@ -1192,24 +1278,26 @@ export default function App() {
             </div>
 
             <div>
-              <h4 className="text-xs font-bold uppercase tracking-[0.08em] text-emerald-400 mb-3">
+              <h4 className="text-xs font-bold uppercase tracking-[0.08em] text-[#49A57D] mb-3">
                 {t.footerColSupport}
               </h4>
-              <p className="text-xs text-slate-400 leading-relaxed mb-3">{t.footerOwnerOnly}</p>
+              <p className="text-xs text-[#A8B6AD] leading-relaxed mb-3">
+                {localizeText("Xato haqida xabar beriş va takliflar uçun:", state.lang)}
+              </p>
               <a
                 href={`mailto:${OWNER_EMAIL}`}
-                className="font-mono-num text-xs font-semibold text-emerald-400 hover:text-emerald-300 hover:underline"
+                className="font-mono-num text-xs font-semibold text-[#E7C46A] hover:underline"
               >
                 {OWNER_EMAIL}
               </a>
             </div>
           </div>
 
-          <div className="pt-6 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-400">
+          <div className="pt-6 flex flex-wrap items-center justify-between gap-4 text-xs text-[#8E9E95]">
             <div>
-              <span className="font-extrabold text-gradient-aurora">QALQON</span> · 5 000 · 100×50 · 24
+              <span className="font-extrabold text-[#E7C46A]">QALQON</span> · 5 000 · 100×50 · 24 · {LEGAL_META.updatedAt}
             </div>
-            <div className="font-semibold text-slate-400">{t.footerCopyright}</div>
+            <div className="font-semibold text-[#A8B6AD]">{t.footerCopyright}</div>
           </div>
         </div>
       </footer>

@@ -22,13 +22,71 @@ export const SECTION_ORDER: SectionKey[] = [
   'PHYSICS',
 ];
 
-// Vibrant red-pink-blue-green aurora section colors (zero yellow/amber primary)
+// Cohesive green-black, sand, gold, teal, and slate tactical section colors
 export const SECTIONS: Record<SectionKey, { label: string; color: string }> = {
-  COMBAT: { label: 'Jangovar tayyorgarlik', color: '#10B981' },
-  SPIRITUAL: { label: 'Maʼnaviy-maʼrifiy', color: '#EC4899' },
-  LOGIC: { label: 'Mantiqiy savollar', color: '#3B82F6' },
-  MATH: { label: 'Matematika', color: '#F43F5E' },
-  PHYSICS: { label: 'Fizika', color: '#38BDF8' },
+  COMBAT: { label: 'Jangovar tayyorgarlik', color: '#49A57D' },
+  SPIRITUAL: { label: "Ma'naviy-ma'rifiy", color: '#D4A843' },
+  MATH: { label: 'Matematika', color: '#D6C7A9' },
+  PHYSICS: { label: 'Fizika', color: '#6AA7B8' },
+  LOGIC: { label: 'Mantiqiy savollar', color: '#C28A5B' },
+};
+
+/**
+ * Official test weights per direction (max 110 points across 100 questions):
+ * Combat 40×1.2 = 48 | Spiritual 20×1.1 = 22 | Math 10×1 = 10 | Physics 10×1 = 10 | Logic 20×1 = 20.
+ */
+export const OFFICIAL_WEIGHTS: Record<SectionKey, number> = {
+  COMBAT: 1.2,
+  SPIRITUAL: 1.1,
+  MATH: 1.0,
+  PHYSICS: 1.0,
+  LOGIC: 1.0,
+};
+
+export const OFFICIAL_MAX_TEST_SCORE = 110;
+export const OFFICIAL_TOTAL_MAX_SCORE = 140; // 110 test + up to 30 service/commendation points
+export const OFFICIAL_SIM_DURATION_SEC = 150 * 60; // 150 minutes
+export const ANSWER_SHEET_DURATION_SEC = 30 * 60; // 30 minutes
+export const DIAGNOSTIC_DURATION_SEC = 15 * 60; // 15 minutes
+
+/**
+ * Non-official study weight breakdown (Prompt 5) — clearly labeled as study guidance, NOT official exam quota.
+ */
+export const STUDY_WEIGHT_MAP: { section: SectionKey; label: string; weight: number }[] = [
+  { section: 'COMBAT', label: 'Umumharbiy nizomlar', weight: 8 },
+  { section: 'COMBAT', label: 'Taktik tayyorgarlik', weight: 8 },
+  { section: 'COMBAT', label: 'Otiş tayyorgarligi', weight: 6 },
+  { section: 'COMBAT', label: 'Saf tayyorgarligi', weight: 4 },
+  { section: 'COMBAT', label: 'Harbiy topografiya', weight: 4 },
+  { section: 'COMBAT', label: 'Muhandislik va aloqa', weight: 4 },
+  { section: 'COMBAT', label: 'Tibbiy yordam va RÇBZ', weight: 3 },
+  { section: 'COMBAT', label: 'Jismoniy tayyorgarlik va xavfsizlik', weight: 3 },
+  { section: 'SPIRITUAL', label: 'Konstitutsiya va qonunlar', weight: 4 },
+  { section: 'SPIRITUAL', label: 'Davlat ramzlari va qasamyod', weight: 3 },
+  { section: 'SPIRITUAL', label: 'Tarix va sarkardalar', weight: 5 },
+  { section: 'SPIRITUAL', label: 'Qurolli Kuçlar tuzilmasi', weight: 3 },
+  { section: 'SPIRITUAL', label: 'Davlat siyosati va islohotlar', weight: 3 },
+  { section: 'SPIRITUAL', label: 'Intizom va vatanparvarlik', weight: 2 },
+  { section: 'MATH', label: 'Matematika (algebra, geometriya, foiz)', weight: 10 },
+  { section: 'PHYSICS', label: 'Fizika (mexanika, elektr, optika)', weight: 10 },
+  { section: 'LOGIC', label: 'Mantiqiy savollar (qator, matn, jadval)', weight: 20 },
+];
+
+export const SERVICE_TYPES = [
+  { id: 'ALL', label: 'Umumiy' },
+  { id: 'MOD', label: 'Mudofaa vazirligi' },
+  { id: 'NG', label: 'Milliy gvardiya' },
+  { id: 'MIA', label: 'İçki işlar vazirligi' },
+  { id: 'MES', label: 'Favqulodda vaziyatlar vazirligi' },
+  { id: 'SSS', label: 'Davlat xavfsizlik xizmati' },
+] as const;
+
+export const LEGAL_META = {
+  updatedAt: '2026-12-25',
+  disclaimer:
+    "Bu platforma mustaqil öquv vositasi bölib, Özbekiston Respublikasi Mudofaa vazirligi yoki boşqa rasmiy davlat organi emas.",
+  secretWarning:
+    "Harbiy qismning aniq joylaşuvi, xizmat sirlari, hujjat suratlari yoki maxfiy ma'lumotlarni heç qaçon yubormang!",
 };
 
 export const BLUEPRINTS: Record<TicketFormat, Record<SectionKey, number>> = {

@@ -15,11 +15,13 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { localizeText, type FullTranslations } from '../data/i18n';
-import { ENC_ENTRIES, MILITARY_GLOSSARY } from '../data/seed';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { localizeText, normalizeUzSearch, type FullTranslations } from '../data/i18n';
+import { ENC_ENTRIES, LEGAL_META, MILITARY_GLOSSARY } from '../data/seed';
 import type { EncyclopediaEntry, GlossaryTerm, LangCode } from '../types/qalqon';
 import { Modal } from './Modal';
+
+const Equipment3DViewer = lazy(() => import('./Equipment3DViewer'));
 
 interface EncyclopediaViewProps {
   t: FullTranslations;
@@ -158,22 +160,22 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
     []
   );
 
-  const q = query.trim().toLowerCase();
+  const q = normalizeUzSearch(query);
 
   const filteredEntries = useMemo(() => {
     return ENC_ENTRIES.filter((e) => {
       if (cat !== ALL_CAT && e.cat !== cat) return false;
       if (!q) return true;
       return (
-        e.title.toLowerCase().includes(q) ||
-        e.desc.toLowerCase().includes(q) ||
-        e.cat.toLowerCase().includes(q) ||
-        localizeText(e.title, lang).toLowerCase().includes(q) ||
-        localizeText(e.desc, lang).toLowerCase().includes(q) ||
-        (e.subtitle && e.subtitle.toLowerCase().includes(q)) ||
-        (e.keywords && e.keywords.some((kw) => kw.toLowerCase().includes(q))) ||
-        e.ttx.some(([k, v]) => k.toLowerCase().includes(q) || v.toLowerCase().includes(q)) ||
-        e.facts.some((f) => f.toLowerCase().includes(q))
+        normalizeUzSearch(e.title).includes(q) ||
+        normalizeUzSearch(e.desc).includes(q) ||
+        normalizeUzSearch(e.cat).includes(q) ||
+        normalizeUzSearch(localizeText(e.title, lang)).includes(q) ||
+        normalizeUzSearch(localizeText(e.desc, lang)).includes(q) ||
+        (e.subtitle ? normalizeUzSearch(e.subtitle).includes(q) : false) ||
+        (e.keywords ? e.keywords.some((kw) => normalizeUzSearch(kw).includes(q)) : false) ||
+        e.ttx.some(([k, v]) => normalizeUzSearch(k).includes(q) || normalizeUzSearch(v).includes(q)) ||
+        e.facts.some((f) => normalizeUzSearch(f).includes(q))
       );
     });
   }, [cat, q, lang]);
@@ -186,10 +188,10 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
       if (onlyUnlearned && learnedSet.has(g.term)) return false;
       if (!q) return true;
       return (
-        g.term.toLowerCase().includes(q) ||
-        (g.abbr && g.abbr.toLowerCase().includes(q)) ||
-        g.definition.toLowerCase().includes(q) ||
-        g.category.toLowerCase().includes(q)
+        normalizeUzSearch(g.term).includes(q) ||
+        (g.abbr ? normalizeUzSearch(g.abbr).includes(q) : false) ||
+        normalizeUzSearch(g.definition).includes(q) ||
+        normalizeUzSearch(g.category).includes(q)
       );
     });
   }, [glossCat, activeLetter, onlyUnlearned, learned, q]);
@@ -262,7 +264,7 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
           </p>
         </div>
 
-        <div className="flex items-center gap-2 p-1 rounded-2xl bg-[#0C1224]/90 border border-white/10 self-start">
+        <div className="flex items-center gap-2 p-1 rounded-2xl bg-[#0C1914]/90 border border-[#D6C7A9]/15 self-start">
           <button
             type="button"
             onClick={() => {
@@ -271,11 +273,11 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
             }}
             className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
               viewMode === '3d'
-                ? 'bg-gradient-to-r from-[#F43F5E]/35 via-[#3B82F6]/35 to-[#10B981]/35 text-white border border-white/20'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-[#D4A843]/20 text-[#E7C46A] border border-[#D4A843]/45'
+                : 'text-[#D6C7A9]/75 hover:text-[#F5F2EB]'
             }`}
           >
-            <Layers className="w-4 h-4 text-sky-300" />
+            <Layers className="w-4 h-4 text-[#E7C46A]" />
             <span>{t.encTab3d} ({ENC_ENTRIES.length})</span>
           </button>
 
@@ -289,11 +291,11 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
             }}
             className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
               viewMode === 'glossary'
-                ? 'bg-gradient-to-r from-[#10B981]/35 via-[#3B82F6]/35 to-[#EC4899]/35 text-white border border-white/20'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-[#49A57D]/20 text-[#A7E0C4] border border-[#49A57D]/45'
+                : 'text-[#D6C7A9]/75 hover:text-[#F5F2EB]'
             }`}
           >
-            <BookOpen className="w-4 h-4 text-emerald-300" />
+            <BookOpen className="w-4 h-4 text-[#49A57D]" />
             <span>{t.encTabGlossary} ({MILITARY_GLOSSARY.length})</span>
           </button>
         </div>
@@ -317,7 +319,7 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                   ? localizeText('Kalit so‘z bo‘yicha qidirish: AK-74, PF-23, Konstitutsiya, Jgut, TM-62...', lang)
                   : localizeText('Atama, qisqartma yoki ta’rif qidirish: Azimut, OQQ, PKM, PQ-134...', lang)
               }
-              className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-white/15 bg-[#060914]/90 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:border-sky-400 transition-colors"
+              className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-[#D6C7A9]/20 bg-[#07100D]/90 text-xs sm:text-sm text-[#F5F2EB] placeholder:text-[#D6C7A9]/45 focus:border-[#D4A843] transition-colors"
             />
             {query && (
               <button
@@ -361,7 +363,7 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
             {localizeText('Tezkor kalit so‘zlar:', lang)}
           </span>
           {(viewMode === '3d' ? ATLAS_KEYWORDS : GLOSSARY_KEYWORDS).map((kw) => {
-            const active = query.toLowerCase() === kw.toLowerCase();
+            const active = normalizeUzSearch(query) === normalizeUzSearch(kw);
             return (
               <button
                 key={kw}
@@ -369,8 +371,8 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                 onClick={() => setQuery(active ? '' : kw)}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
                   active
-                    ? 'bg-gradient-to-r from-[#F43F5E]/30 to-[#3B82F6]/30 border-sky-400/60 text-white'
-                    : 'border-white/10 bg-[#060914]/60 text-slate-300 hover:border-sky-400/40 hover:text-white'
+                    ? 'bg-[#D4A843]/22 border-[#D4A843]/65 text-[#E7C46A]'
+                    : 'border-white/10 bg-[#07100D]/70 text-[#D6C7A9] hover:border-[#D4A843]/45 hover:text-[#F5F2EB]'
                 }`}
               >
                 #{kw}
@@ -386,8 +388,8 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
             onClick={() => (viewMode === '3d' ? setCat(ALL_CAT) : setGlossCat(ALL_CAT))}
             className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
               (viewMode === '3d' ? cat : glossCat) === ALL_CAT
-                ? 'bg-sky-500/20 border-sky-400/50 text-sky-200'
-                : 'border-white/10 bg-[#0C1224]/60 text-slate-400 hover:text-slate-100'
+                ? 'bg-[#D4A843]/20 border-[#D4A843]/55 text-[#E7C46A]'
+                : 'border-[#D6C7A9]/15 bg-[#0C1914]/70 text-[#D6C7A9]/80 hover:text-[#F5F2EB]'
             }`}
           >
             {t.encAll}
@@ -407,8 +409,8 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                 }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-pink-500/20 border-pink-400/50 text-pink-200'
-                    : 'border-white/10 bg-[#0C1224]/60 text-slate-400 hover:text-slate-100'
+                    ? 'bg-[#49A57D]/20 border-[#49A57D]/55 text-[#A7E0C4]'
+                    : 'border-[#D6C7A9]/15 bg-[#0C1914]/70 text-[#D6C7A9]/80 hover:text-[#F5F2EB]'
                 }`}
               >
                 {localizeText(c, lang)}
@@ -428,8 +430,8 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
           <div className="space-y-7">
             {/* Editorial Featured Spotlight Showcase */}
             {spotlightEntry && (
-              <article className="glass-surface aurora-border rounded-3xl overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-                <div className="relative lg:col-span-7 aspect-[16/10] lg:aspect-auto lg:min-h-[360px] bg-[#060914] overflow-hidden">
+              <article className="glass-surface border border-[#D4A843]/25 rounded-3xl overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+                <div className="relative lg:col-span-7 aspect-[16/10] lg:aspect-auto lg:min-h-[360px] bg-[#07100D] overflow-hidden">
                   {spotlightEntry.image && (
                     <Render3DImage
                       src={spotlightEntry.image}
@@ -437,27 +439,27 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                       className="transition-transform duration-700 hover:scale-[1.03]"
                     />
                   )}
-                  <div className="absolute inset-0 bg-gradient-to-t lg:bg-gradient-to-r from-[#060914]/90 via-transparent to-transparent" />
-                  <div className="absolute top-4 left-4 px-3 py-1 rounded-lg bg-[#060914]/80 border border-white/15 backdrop-blur-md text-[11px] font-bold text-emerald-300">
+                  <div className="absolute inset-0 bg-gradient-to-t lg:bg-gradient-to-r from-[#07100D]/90 via-transparent to-transparent" />
+                  <div className="absolute top-4 left-4 px-3 py-1 rounded-lg bg-[#07100D]/80 border border-[#D4A843]/30 backdrop-blur-md text-[11px] font-bold text-[#E7C46A]">
                     {localizeText(spotlightEntry.cat, lang)}
                   </div>
                 </div>
 
-                <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-between bg-[#090E1D]/95">
+                <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-between bg-[#0C1914]/95">
                   <div>
-                    <div className="text-[11px] font-mono-num font-bold tracking-wider uppercase text-pink-400 mb-2">
+                    <div className="text-[11px] font-mono-num font-bold tracking-wider uppercase text-[#D4A843] mb-2">
                       {localizeText('Tanlangan bo‘lim', lang)} · 0
                       {ENC_ENTRIES.findIndex((e) => e.slug === spotlightEntry.slug) + 1} / {ENC_ENTRIES.length}
                     </div>
-                    <h3 className="text-xl sm:text-2xl font-extrabold text-white leading-snug mb-1.5">
+                    <h3 className="text-xl sm:text-2xl font-extrabold text-[#F5F2EB] leading-snug mb-1.5">
                       {localizeText(spotlightEntry.title, lang)}
                     </h3>
                     {spotlightEntry.subtitle && (
-                      <p className="text-xs font-semibold text-sky-300 mb-3">
+                      <p className="text-xs font-semibold text-[#49A57D] mb-3">
                         {localizeText(spotlightEntry.subtitle, lang)}
                       </p>
                     )}
-                    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed mb-5">
+                    <p className="text-xs sm:text-sm text-[#D6C7A9] leading-relaxed mb-5">
                       {localizeText(spotlightEntry.desc, lang)}
                     </p>
 
@@ -465,12 +467,12 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                       {spotlightEntry.ttx.slice(0, 4).map(([k, v]) => (
                         <div
                           key={k}
-                          className="rounded-xl p-2.5 border border-white/10 bg-[#060914]/70"
+                          className="rounded-xl p-2.5 border border-[#D6C7A9]/15 bg-[#07100D]/75"
                         >
-                          <div className="text-[10px] text-slate-400 truncate">
+                          <div className="text-[10px] text-[#D6C7A9]/70 truncate">
                             {localizeText(k, lang)}
                           </div>
-                          <div className="text-xs font-bold font-mono-num text-white mt-0.5 line-clamp-1">
+                          <div className="text-xs font-bold font-mono-num text-[#F5F2EB] mt-0.5 line-clamp-1">
                             {localizeText(v, lang)}
                           </div>
                         </div>
@@ -482,7 +484,7 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                     <button
                       type="button"
                       onClick={() => openModal(spotlightEntry, 'overview')}
-                      className="flex-1 btn-aurora-primary px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="flex-1 btn-gold-primary px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <span>{t.encDetails}</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -490,7 +492,7 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                     <button
                       type="button"
                       onClick={() => onPracticeTopic(spotlightEntry.relatedTopic)}
-                      className="px-4 py-2.5 rounded-xl text-xs font-bold border border-emerald-400/45 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20 cursor-pointer"
+                      className="px-4 py-2.5 rounded-xl text-xs font-bold border border-[#49A57D]/45 bg-[#49A57D]/12 text-[#A7E0C4] hover:bg-[#49A57D]/22 cursor-pointer"
                     >
                       {t.encPracticeBtn}
                     </button>
@@ -509,15 +511,15 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                     key={entry.slug}
                     className={`glass-surface rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-300 group border ${
                       isSpotlight
-                        ? 'border-sky-400/60 shadow-[0_0_28px_rgba(56,189,248,0.12)]'
-                        : 'border-white/10 hover:border-pink-400/45 hover:-translate-y-1'
+                        ? 'border-[#D4A843]/60 shadow-[0_0_24px_rgba(212,168,67,0.12)]'
+                        : 'border-[#D6C7A9]/15 hover:border-[#D4A843]/45 hover:-translate-y-1'
                     }`}
                   >
                     <div>
                       <button
                         type="button"
                         onClick={() => setSpotlightSlug(entry.slug)}
-                        className="relative block aspect-[16/9] w-full overflow-hidden bg-[#060914] cursor-pointer text-left"
+                        className="relative block aspect-[16/9] w-full overflow-hidden bg-[#07100D] cursor-pointer text-left"
                       >
                         {entry.image && (
                           <Render3DImage
@@ -526,25 +528,25 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                             className="transition-transform duration-500 group-hover:scale-105"
                           />
                         )}
-                        <div className="absolute inset-0 bg-gradient-to-t from-[#060914] via-transparent to-transparent opacity-85" />
-                        <span className="absolute top-3 left-3 font-mono-num text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#060914]/80 border border-white/15 text-sky-300">
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#07100D] via-transparent to-transparent opacity-85" />
+                        <span className="absolute top-3 left-3 font-mono-num text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#07100D]/80 border border-[#D4A843]/30 text-[#E7C46A]">
                           {String(idx).padStart(2, '0')}
                         </span>
-                        <span className="absolute left-3.5 bottom-2.5 text-[11px] font-bold tracking-wide text-emerald-300">
+                        <span className="absolute left-3.5 bottom-2.5 text-[11px] font-bold tracking-wide text-[#A7E0C4]">
                           {localizeText(entry.cat, lang)}
                         </span>
                       </button>
 
                       <div className="p-5 pb-3">
-                        <h3 className="text-[16.5px] font-bold text-white leading-snug mb-1">
+                        <h3 className="text-[16.5px] font-bold text-[#F5F2EB] leading-snug mb-1">
                           {localizeText(entry.title, lang)}
                         </h3>
                         {entry.subtitle && (
-                          <p className="text-[11.5px] font-medium text-sky-300/90 mb-2">
+                          <p className="text-[11.5px] font-medium text-[#D4A843] mb-2">
                             {localizeText(entry.subtitle, lang)}
                           </p>
                         )}
-                        <p className="text-xs text-slate-400 leading-relaxed line-clamp-2 mb-3">
+                        <p className="text-xs text-[#D6C7A9]/80 leading-relaxed line-clamp-2 mb-3">
                           {localizeText(entry.desc, lang)}
                         </p>
 
@@ -552,8 +554,8 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                         <div className="space-y-1 pt-2 border-t border-white/[0.06] text-[11.5px]">
                           {entry.ttx.slice(0, 2).map(([k, v]) => (
                             <div key={k} className="flex items-center justify-between gap-2">
-                              <span className="text-slate-400 truncate">{localizeText(k, lang)}</span>
-                              <span className="font-mono-num font-semibold text-slate-200 truncate max-w-[52%]">
+                              <span className="text-[#D6C7A9]/65 truncate">{localizeText(k, lang)}</span>
+                              <span className="font-mono-num font-semibold text-[#F5F2EB] truncate max-w-[52%]">
                                 {localizeText(v, lang)}
                               </span>
                             </div>
@@ -563,16 +565,16 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                     </div>
 
                     <div className="px-5 pb-4 pt-2 flex items-center justify-between gap-2 border-t border-white/[0.06]">
-                      <span className="text-[11px] text-slate-500 font-mono-num">
+                      <span className="text-[11px] text-[#D6C7A9]/60 font-mono-num">
                         {entry.ttx.length} TTX · {entry.facts.length} fakt
                       </span>
                       <button
                         type="button"
                         onClick={() => openModal(entry, 'overview')}
-                        className="inline-flex items-center gap-1 text-xs font-bold aurora-gradient-text hover:brightness-125 cursor-pointer"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#E7C46A] hover:brightness-125 cursor-pointer"
                       >
                         <span>{t.encDetails}</span>
-                        <ArrowRight className="w-3.5 h-3.5 text-sky-300" />
+                        <ArrowRight className="w-3.5 h-3.5 text-[#E7C46A]" />
                       </button>
                     </div>
                   </div>
@@ -742,7 +744,7 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                     setCardIdx((i) => (i - 1 + flashDeck.length) % flashDeck.length);
                     setCardFlipped(false);
                   }}
-                  className="px-4 py-2.5 rounded-xl border border-white/15 bg-[#0C1224]/80 text-xs font-bold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer hover:border-sky-400/50"
+                  className="px-4 py-2.5 rounded-xl border border-[#D6C7A9]/20 bg-[#0C1914]/85 text-xs font-bold text-[#F5F2EB] inline-flex items-center gap-1.5 cursor-pointer hover:border-[#D4A843]/50"
                 >
                   <ChevronLeft className="w-4 h-4" />
                   <span>{localizeText('Oldingi', lang)}</span>
@@ -753,8 +755,8 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                   onClick={() => toggleLearned(currentCard.term)}
                   className={`px-5 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border ${
                     learned.includes(currentCard.term)
-                      ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
-                      : 'btn-aurora-primary border-transparent'
+                      ? 'bg-[#49A57D]/20 border-[#49A57D]/60 text-[#A7E0C4]'
+                      : 'btn-gold-primary border-transparent'
                   }`}
                 >
                   <CheckCircle2 className="w-4 h-4" />
@@ -771,7 +773,7 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                     setCardIdx((i) => (i + 1) % flashDeck.length);
                     setCardFlipped(false);
                   }}
-                  className="px-4 py-2.5 rounded-xl border border-white/15 bg-[#0C1224]/80 text-xs font-bold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer hover:border-sky-400/50"
+                  className="px-4 py-2.5 rounded-xl border border-[#D6C7A9]/20 bg-[#0C1914]/85 text-xs font-bold text-[#F5F2EB] inline-flex items-center gap-1.5 cursor-pointer hover:border-[#D4A843]/50"
                 >
                   <span>{localizeText('Keyingi', lang)}</span>
                   <ChevronRight className="w-4 h-4" />
@@ -905,8 +907,8 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                   onClick={() => setModalTab(tabKey)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                     modalTab === tabKey
-                      ? 'bg-gradient-to-r from-[#F43F5E]/30 via-[#3B82F6]/30 to-[#10B981]/30 border border-white/20 text-white'
-                      : 'text-slate-400 hover:text-white border border-transparent'
+                      ? 'bg-[#D4A843]/20 border border-[#D4A843]/55 text-[#E7C46A]'
+                      : 'text-[#D6C7A9]/75 hover:text-[#F5F2EB] border border-transparent'
                   }`}
                 >
                   {label}
@@ -916,15 +918,29 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
 
             {modalTab === 'overview' && (
               <div className="space-y-4">
-                {selected.image && (
-                  <div className="relative aspect-[16/9] w-full rounded-2xl overflow-hidden border border-white/10 bg-[#060914]">
-                    <Render3DImage
-                      src={selected.image}
-                      alt={selected.imageAlt || selected.title}
-                    />
-                  </div>
-                )}
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                <Suspense
+                  fallback={
+                    selected.image ? (
+                      <div className="relative aspect-[16/9] w-full rounded-2xl overflow-hidden border border-[#D4A843]/25 bg-[#07100D]">
+                        <Render3DImage
+                          src={selected.image}
+                          alt={selected.imageAlt || selected.title}
+                        />
+                      </div>
+                    ) : (
+                      <div className="h-[260px] w-full rounded-2xl border border-white/10 bg-[#07100D] flex items-center justify-center text-xs text-[#A8B6AD]">
+                        3D model yuklanmoqda...
+                      </div>
+                    )
+                  }
+                >
+                  <Equipment3DViewer
+                    slug={selected.slug}
+                    fallbackImage={selected.image}
+                    alt={selected.imageAlt || selected.title}
+                  />
+                </Suspense>
+                <p className="text-xs sm:text-sm text-[#D6C7A9] leading-relaxed">
                   {localizeText(selected.desc, lang)}
                 </p>
                 {selected.keywords && selected.keywords.length > 0 && (
@@ -932,7 +948,7 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                     {selected.keywords.map((kw) => (
                       <span
                         key={kw}
-                        className="px-2.5 py-1 rounded-lg bg-white/[0.06] border border-white/10 text-[11px] font-semibold text-sky-200"
+                        className="px-2.5 py-1 rounded-lg bg-[#07100D]/80 border border-[#D6C7A9]/15 text-[11px] font-semibold text-[#E7C46A]"
                       >
                         #{kw}
                       </span>
@@ -943,15 +959,15 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
             )}
 
             {modalTab === 'ttx' && (
-              <div className="overflow-x-auto rounded-xl border border-white/10 mb-2">
+              <div className="overflow-x-auto rounded-xl border border-[#D6C7A9]/15 mb-2">
                 <table className="w-full text-xs sm:text-sm border-collapse">
                   <tbody>
                     {selected.ttx.map(([k, v]) => (
-                      <tr key={k} className="border-b border-white/[0.07] last:border-b-0">
-                        <th className="w-[46%] text-left py-2.5 px-3.5 text-xs font-semibold text-sky-300 bg-[#060914]/70">
+                      <tr key={k} className="border-b border-[#D6C7A9]/10 last:border-b-0">
+                        <th className="w-[46%] text-left py-2.5 px-3.5 text-xs font-semibold text-[#E7C46A] bg-[#07100D]/80">
                           {localizeText(k, lang)}
                         </th>
-                        <td className="py-2.5 px-3.5 text-slate-100 font-mono-num text-xs sm:text-[13px]">
+                        <td className="py-2.5 px-3.5 text-[#F5F2EB] font-mono-num text-xs sm:text-[13px]">
                           {localizeText(v, lang)}
                         </td>
                       </tr>
@@ -966,9 +982,9 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                 {selected.parts.map((p, idx) => (
                   <div
                     key={p}
-                    className="rounded-xl p-3 border border-sky-400/25 bg-sky-500/[0.07] flex items-start gap-2.5 text-xs text-slate-100"
+                    className="rounded-xl p-3 border border-[#D4A843]/25 bg-[#D4A843]/[0.06] flex items-start gap-2.5 text-xs text-[#F5F2EB]"
                   >
-                    <span className="w-5 h-5 rounded-md bg-pink-500/25 text-pink-300 font-mono-num font-bold flex items-center justify-center shrink-0">
+                    <span className="w-5 h-5 rounded-md bg-[#D4A843]/25 text-[#E7C46A] font-mono-num font-bold flex items-center justify-center shrink-0">
                       {idx + 1}
                     </span>
                     <span className="leading-snug">{localizeText(p, lang)}</span>
@@ -982,9 +998,9 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                 {selected.facts.map((f) => (
                   <div
                     key={f}
-                    className="rounded-xl p-3.5 border border-emerald-400/35 bg-emerald-500/[0.08] flex items-start gap-2.5 text-xs sm:text-[13px] text-slate-100"
+                    className="rounded-xl p-3.5 border border-[#49A57D]/35 bg-[#49A57D]/[0.08] flex items-start gap-2.5 text-xs sm:text-[13px] text-[#F5F2EB]"
                   >
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-4 h-4 text-[#49A57D] shrink-0 mt-0.5" />
                     <span className="leading-relaxed">{localizeText(f, lang)}</span>
                   </div>
                 ))}
@@ -992,9 +1008,14 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
             )}
 
             <div className="mt-5 pt-4 border-t border-white/10 flex items-center justify-between gap-3 flex-wrap">
-              <span className="text-xs text-slate-400">
-                {t.encSource}: {localizeText(selected.source, lang)}
-              </span>
+              <div className="text-xs text-[#A8B6AD] space-y-0.5">
+                <div>
+                  {t.encSource}: <span className="text-[#D6C7A9]">{localizeText(selected.source, lang)}</span>
+                </div>
+                <div className="text-[11px] font-mono-num text-[#8E9E95]">
+                  {localizeText('Yangilangan:', lang)} {LEGAL_META.updatedAt} · {localizeText('Mustaqil öquv materiali', lang)}
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => {
@@ -1002,9 +1023,9 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                   setSelected(null);
                   onPracticeTopic(topic);
                 }}
-                className="btn-aurora-primary px-4 py-2 rounded-lg text-xs cursor-pointer"
+                className="btn-gold-primary px-4 py-2 rounded-lg text-xs cursor-pointer"
               >
-                {t.encPracticeBtn}
+                {localizeText('Şu mavzudan 10 savol işla', lang)}
               </button>
             </div>
           </div>

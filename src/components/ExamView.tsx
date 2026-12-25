@@ -8,13 +8,14 @@ import {
   NotebookPen,
   Volume2,
   VolumeX,
+  WifiOff,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { localizeText, type FullTranslations } from '../data/i18n';
-import { SECTIONS } from '../data/seed';
+import { OFFICIAL_WEIGHTS, SECTIONS } from '../data/seed';
 import type { ExamSession, LangCode, Question, SectionKey } from '../types/qalqon';
-import { calculateExamScore, formatTime } from '../utils/qalqonLogic';
+import { build7DayStudyPlan, calculateExamScore, formatTime } from '../utils/qalqonLogic';
 import { Modal } from './Modal';
 
 interface ExamViewProps {
@@ -66,6 +67,20 @@ export function ExamView({
   const [reportModalQid, setReportModalQid] = useState<string | null>(null);
   const [reportDraft, setReportDraft] = useState('');
   const [reportError, setReportError] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   const openNote = (qId: string) => {
     setNoteModalQid(qId);
@@ -85,28 +100,36 @@ export function ExamView({
     const wrongItems = session.items.filter((_, idx) => session.answers[idx] !== session.items[idx].answer);
     const breakdownEntries = Object.entries(res.sections) as [
       SectionKey,
-      { c: number; t: number }
+      { c: number; t: number; pts: number; maxPts: number }
     ][];
+    const weakTopics = Object.entries(res.topics).map(([topic, d]) => ({
+      topic,
+      pct: d.t > 0 ? Math.round((d.c / d.t) * 100) : 0,
+    }));
+    const studyPlan = build7DayStudyPlan(weakTopics);
 
     return (
       <section className="max-w-[1240px] mx-auto px-5 py-10 pb-16 animate-fade-up">
-        <div className="glass-surface aurora-border rounded-2xl max-w-[880px] mx-auto p-6 md:p-9">
+        <div className="qalqon-card rounded-2xl max-w-[920px] mx-auto p-6 md:p-9">
           <div className="text-center mb-7">
             <span
               className={`text-xs font-bold tracking-[0.08em] uppercase ${
-                passed ? 'text-emerald-300' : 'text-rose-300'
+                passed ? 'text-[#49A57D]' : 'text-rose-300'
               }`}
             >
               {passed ? t.examPassed : t.examContinue}
             </span>
-            <h2 className="text-2xl md:text-3xl font-bold text-white mt-2">
+            <h2 className="text-2xl md:text-3xl font-bold text-[#F5F2EB] mt-2">
               {passed ? t.examPassedTitle : t.examContinueTitle}
             </h2>
-            <div className="font-mono-num text-4xl md:text-5xl font-extrabold aurora-gradient-text mt-3">
-              {res.correct} / {res.total} ({res.pct}%)
+            <div className="font-mono-num text-4xl md:text-5xl font-extrabold text-[#E7C46A] mt-3">
+              {res.weightedScore} / {res.maxWeightedScore} {localizeText('ball', lang)}
             </div>
-            <p className="text-xs text-slate-400 mt-2">
-              70%+ · +{xpEarned} XP · {totalXp} XP
+            <p className="text-xs font-mono-num text-[#D6C7A9] mt-2">
+              {res.correct} / {res.total} ({res.pct}%) · +{xpEarned} XP · {totalXp} XP
+            </p>
+            <p className="text-[11px] text-[#8E9E95] mt-1">
+              {localizeText('Vaznlar: Jangovar 1.2 · Maʼnaviy 1.1 · Matematika 1.0 · Fizika 1.0 · Mantiq 1.0 (maks. 110 ball)', lang)}
             </p>
           </div>
 
@@ -116,12 +139,14 @@ export function ExamView({
               return (
                 <div
                   key={sec}
-                  className="rounded-xl p-3.5 border border-white/10 bg-[#060914]/65"
+                  className="rounded-xl p-3.5 border border-white/10 bg-[#07100D]/80"
                 >
-                  <div className="flex items-center justify-between text-xs mb-2">
-                    <span className="text-slate-200 font-medium">{t.sections[sec]}</span>
-                    <strong className="font-mono-num text-white">
-                      {d.c}/{d.t} ({p}%)
+                  <div className="flex items-center justify-between text-xs mb-2 gap-2">
+                    <span className="text-[#F5F2EB] font-medium">
+                      {t.sections[sec]} (×{OFFICIAL_WEIGHTS[sec]})
+                    </span>
+                    <strong className="font-mono-num text-[#E7C46A]">
+                      {d.pts}/{d.maxPts} · {d.c}/{d.t} ({p}%)
                     </strong>
                   </div>
                   <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
@@ -135,12 +160,37 @@ export function ExamView({
             })}
           </div>
 
+          {/* 7-day personalized study plan */}
+          <div className="rounded-2xl border border-[#D4A843]/25 bg-[#07100D]/75 p-4 sm:p-5 mb-7">
+            <h3 className="text-sm font-bold text-[#E7C46A] mb-3">
+              {localizeText('7 kunlik tayyorgarlik rejasi', lang)}
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {studyPlan.map((step) => (
+                <div
+                  key={step.day}
+                  className="rounded-xl border border-white/10 bg-[#0C1914]/85 p-3 text-xs space-y-1"
+                >
+                  <div className="font-mono-num font-bold text-[#49A57D]">
+                    {step.day}-{localizeText('kun', lang)}
+                  </div>
+                  <div className="font-semibold text-[#F5F2EB] line-clamp-1">
+                    {localizeText(step.focus, lang)}
+                  </div>
+                  <div className="text-[#A8B6AD] leading-snug">
+                    {localizeText(step.task, lang)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
           <div className="flex items-center justify-center gap-3 flex-wrap mb-7">
             {wrongItems.length > 0 && (
               <button
                 type="button"
                 onClick={() => onRetryMistakes(wrongItems)}
-                className="btn-aurora-primary px-5 py-2.5 rounded-xl text-sm cursor-pointer"
+                className="btn-gold-primary px-5 py-2.5 rounded-xl text-sm cursor-pointer"
               >
                 {t.examRetryMistakes} ({wrongItems.length})
               </button>
@@ -148,14 +198,14 @@ export function ExamView({
             <button
               type="button"
               onClick={onResetExam}
-              className="px-5 py-2.5 rounded-xl text-sm font-semibold border border-white/15 bg-[#0C1224]/75 text-slate-100 hover:border-sky-400/55 cursor-pointer"
+              className="btn-sand-secondary px-5 py-2.5 rounded-xl text-sm font-semibold cursor-pointer"
             >
               {t.examNewExam}
             </button>
             <button
               type="button"
               onClick={onGoDashboard}
-              className="px-5 py-2.5 rounded-xl text-sm font-semibold border border-white/15 bg-[#0C1224]/75 text-slate-100 hover:border-emerald-400/55 cursor-pointer"
+              className="px-5 py-2.5 rounded-xl text-sm font-semibold border border-[#49A57D]/45 bg-[#0C1914] text-[#F5F2EB] hover:bg-[#49A57D]/15 cursor-pointer"
             >
               {t.examGoDashboard}
             </button>
@@ -199,7 +249,7 @@ export function ExamView({
           <button
             type="button"
             onClick={onResetExam}
-            className="btn-aurora-primary px-5 py-2.5 rounded-xl text-sm cursor-pointer"
+            className="btn-gold-primary px-5 py-2.5 rounded-xl text-sm cursor-pointer"
           >
             {t.examNewExam}
           </button>
@@ -223,13 +273,25 @@ export function ExamView({
 
   return (
     <section className="max-w-[1240px] mx-auto px-5 py-8 sm:py-10 pb-16 animate-fade-up">
+      {!isOnline && (
+        <div className="qalqon-warning rounded-xl px-4 py-2.5 mb-4 flex items-center gap-2 text-xs font-semibold">
+          <WifiOff className="w-4 h-4 shrink-0" />
+          <span>
+            {localizeText(
+              'Oflayn rejim: javoblaringiz qurilmada avtomatik saqlanmoqda.',
+              lang
+            )}
+          </span>
+        </div>
+      )}
+
       {/* Header row */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5">
         <div>
-          <h2 className="text-2xl md:text-3xl font-bold text-white">
+          <h2 className="text-2xl md:text-3xl font-bold text-[#F5F2EB]">
             {localizeText(session.title, lang)}
           </h2>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-[#A8B6AD] mt-1">
             {localizeText(q.topic, lang)} · {q.source}
           </p>
         </div>
@@ -241,8 +303,8 @@ export function ExamView({
             title={soundEnabled ? t.examSoundOn : t.examSoundOff}
             className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
               soundEnabled
-                ? 'border-emerald-400/45 bg-emerald-500/12 text-emerald-200'
-                : 'border-white/15 bg-[#0C1224]/70 text-slate-400'
+                ? 'border-[#49A57D]/45 bg-[#49A57D]/12 text-[#A7E0C4]'
+                : 'border-[#D6C7A9]/15 bg-[#0C1914]/80 text-[#D6C7A9]/65'
             }`}
           >
             {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
@@ -252,7 +314,7 @@ export function ExamView({
           <button
             type="button"
             onClick={onToggleMode}
-            className="px-3.5 py-2 rounded-lg text-xs font-semibold border border-white/15 bg-[#0C1224]/70 text-slate-100 hover:border-sky-400/55 cursor-pointer whitespace-nowrap"
+            className="px-3.5 py-2 rounded-lg text-xs font-semibold border border-[#D6C7A9]/20 bg-[#0C1914]/80 text-[#F5F2EB] hover:border-[#D4A843]/55 cursor-pointer whitespace-nowrap"
           >
             {session.instant ? t.examModeInstant : t.examModeReal}
           </button>
@@ -260,7 +322,7 @@ export function ExamView({
           <button
             type="button"
             onClick={onResetExam}
-            className="px-3.5 py-2 rounded-lg text-xs font-semibold border border-white/15 bg-[#0C1224]/70 text-slate-100 hover:border-pink-400/55 cursor-pointer whitespace-nowrap"
+            className="px-3.5 py-2 rounded-lg text-xs font-semibold border border-[#D6C7A9]/20 bg-[#0C1914]/80 text-[#F5F2EB] hover:border-[#D4A843]/55 cursor-pointer whitespace-nowrap"
           >
             {t.examNewExam}
           </button>
@@ -274,14 +336,14 @@ export function ExamView({
           <div className="mb-4">
             <div className="flex items-center justify-between text-xs mb-1.5">
               <span className="inline-flex items-center gap-1.5 text-slate-400 font-medium">
-                <Clock className={`w-3.5 h-3.5 ${isUrgent ? 'text-rose-400' : 'text-sky-400'}`} />
+                <Clock className={`w-3.5 h-3.5 ${isUrgent ? 'text-rose-400' : 'text-[#D4A843]'}`} />
                 <span>{t.examPerQTimer}</span>
               </span>
               <span
                 className={`font-mono-num text-sm font-bold px-2 py-0.5 rounded-md ${
                   isUrgent
                     ? 'text-rose-200 bg-rose-500/20 border border-rose-500/50 animate-timer-urgent'
-                    : 'text-sky-300 bg-sky-500/10'
+                    : 'text-[#E7C46A] bg-[#D4A843]/12 border border-[#D4A843]/25'
                 }`}
               >
                 {perQRemaining}s / {perQLimit}s
@@ -291,8 +353,8 @@ export function ExamView({
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
                   isUrgent
-                    ? 'bg-gradient-to-r from-[#F43F5E] to-[#EC4899]'
-                    : 'bg-gradient-to-r from-[#10B981] via-[#38BDF8] to-[#3B82F6]'
+                    ? 'bg-gradient-to-r from-[#C85A53] to-[#E07A5F]'
+                    : 'bg-gradient-to-r from-[#2F7D5B] via-[#49A57D] to-[#D4A843]'
                 }`}
                 style={{ width: `${perQPct}%` }}
               />
@@ -325,8 +387,8 @@ export function ExamView({
                 onClick={() => onToggleFlag(session.idx)}
                 className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
                   isFlagged
-                    ? 'bg-pink-500/20 border-pink-500/50 text-pink-200'
-                    : 'border-white/15 bg-[#0C1224]/60 text-slate-300 hover:text-white'
+                    ? 'bg-[#D4A843]/20 border-[#D4A843]/55 text-[#E7C46A]'
+                    : 'border-[#D6C7A9]/15 bg-[#0C1914]/75 text-[#D6C7A9] hover:text-[#F5F2EB]'
                 }`}
                 title={isFlagged ? t.examFlagged : t.examFlag}
               >
@@ -338,8 +400,8 @@ export function ExamView({
                 onClick={() => onToggleBookmark(q.id)}
                 className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
                   isBookmarked
-                    ? 'bg-sky-500/20 border-sky-400/50 text-sky-200'
-                    : 'border-white/15 bg-[#0C1224]/60 text-slate-300 hover:text-white'
+                    ? 'bg-[#49A57D]/20 border-[#49A57D]/55 text-[#A7E0C4]'
+                    : 'border-[#D6C7A9]/15 bg-[#0C1914]/75 text-[#D6C7A9] hover:text-[#F5F2EB]'
                 }`}
                 title={isBookmarked ? t.examBookmarked : t.examBookmark}
               >
@@ -349,7 +411,7 @@ export function ExamView({
               <button
                 type="button"
                 onClick={() => openNote(q.id)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-white/15 bg-[#0C1224]/60 text-slate-300 hover:text-white cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-[#D6C7A9]/15 bg-[#0C1914]/75 text-[#D6C7A9] hover:text-[#F5F2EB] cursor-pointer"
                 title={t.examNote}
               >
                 <NotebookPen className="w-3.5 h-3.5" />
@@ -367,7 +429,7 @@ export function ExamView({
               const isSelected = chosen === opt;
               const isCorrect = opt === q.answer;
               let stateClass =
-                'border-white/10 bg-[#0C1224]/65 hover:border-sky-400/55 hover:bg-sky-500/10 text-slate-100';
+                'border-[#D6C7A9]/15 bg-[#0C1914]/75 hover:border-[#D4A843]/55 hover:bg-[#D4A843]/10 text-[#F5F2EB]';
 
               if (reveal && isCorrect) {
                 stateClass =
@@ -376,7 +438,7 @@ export function ExamView({
                 stateClass =
                   'border-rose-500 bg-rose-500/15 text-rose-50 animate-shake';
               } else if (isSelected) {
-                stateClass = 'border-sky-400 bg-sky-500/20 text-white';
+                stateClass = 'border-[#D4A843] bg-[#D4A843]/20 text-[#F5F2EB]';
               }
 
               return (
@@ -390,7 +452,7 @@ export function ExamView({
                   } ${stateClass}`}
                 >
                   <span className="leading-snug flex items-center gap-3">
-                    <span className="font-mono-num text-xs font-bold text-sky-300 w-5 shrink-0">
+                    <span className="font-mono-num text-xs font-bold text-[#E7C46A] w-5 shrink-0">
                       {optionLetters[oi]}.
                     </span>
                     <span>{localizeText(opt, lang)}</span>
@@ -411,7 +473,7 @@ export function ExamView({
           </div>
 
           {reveal && (
-            <div className="mt-5 p-4 rounded-xl border border-emerald-400/35 bg-[#060914]/75 text-sm">
+            <div className="mt-5 p-4 rounded-xl border border-[#49A57D]/35 bg-[#07100D]/85 text-sm">
               <div className="text-xs font-bold text-emerald-300 mb-1">
                 {t.examExplanation} · {q.source}
               </div>
@@ -427,7 +489,7 @@ export function ExamView({
               type="button"
               disabled={session.idx === 0}
               onClick={() => onGoIndex(session.idx - 1)}
-              className="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg text-xs font-semibold border border-white/15 bg-[#0C1224]/70 text-slate-200 hover:border-sky-400/55 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg text-xs font-semibold border border-[#D6C7A9]/20 bg-[#0C1914]/80 text-[#F5F2EB] hover:border-[#D4A843]/55 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" /> {t.examPrev}
             </button>
@@ -445,7 +507,7 @@ export function ExamView({
                 <button
                   type="button"
                   onClick={() => onGoIndex(session.idx + 1)}
-                  className="inline-flex items-center gap-1 px-4 py-2 rounded-lg text-xs font-semibold bg-gradient-to-r from-[#3B82F6] to-[#10B981] text-white hover:brightness-110 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-4 py-2 rounded-lg text-xs font-semibold bg-gradient-to-r from-[#2F7D5B] to-[#49A57D] text-[#F5F2EB] border border-[#49A57D]/45 hover:brightness-110 cursor-pointer"
                 >
                   {t.examNext} <ChevronRight className="w-4 h-4" />
                 </button>
@@ -453,7 +515,7 @@ export function ExamView({
                 <button
                   type="button"
                   onClick={() => setConfirmOpen(true)}
-                  className="btn-aurora-primary px-4 py-2 rounded-lg text-xs cursor-pointer"
+                  className="btn-gold-primary px-4 py-2 rounded-lg text-xs cursor-pointer"
                 >
                   {t.examFinish}
                 </button>
@@ -470,12 +532,12 @@ export function ExamView({
           <div className="grid grid-cols-5 gap-1.5 max-h-[380px] overflow-y-auto pr-1">
             {session.items.map((item, i) => {
               let dotClass =
-                'bg-[#0C1224]/75 border-white/10 text-slate-400 hover:text-white';
+                'bg-[#0C1914]/80 border-[#D6C7A9]/15 text-[#D6C7A9]/75 hover:text-[#F5F2EB]';
               if (i === session.idx) {
                 dotClass =
-                  'bg-sky-500/25 border-sky-400 text-sky-200 ring-1 ring-sky-400';
+                  'bg-[#D4A843]/25 border-[#D4A843] text-[#E7C46A] ring-1 ring-[#D4A843]';
               } else if (session.flagged[i]) {
-                dotClass = 'bg-pink-500/25 border-pink-400/60 text-pink-200';
+                dotClass = 'bg-[#C85A53]/25 border-[#C85A53]/65 text-rose-100';
               } else if (session.instant && session.answers[i]) {
                 dotClass =
                   session.answers[i] === item.answer
@@ -502,7 +564,7 @@ export function ExamView({
           <button
             type="button"
             onClick={() => setConfirmOpen(true)}
-            className="w-full mt-4 btn-aurora-primary py-2.5 rounded-xl text-xs cursor-pointer"
+            className="w-full mt-4 btn-gold-primary py-2.5 rounded-xl text-xs cursor-pointer"
           >
             {t.examFinishAndResult}
           </button>
@@ -511,15 +573,23 @@ export function ExamView({
 
       {/* Confirm Finish Modal */}
       <Modal open={confirmOpen} title={t.examFinish} onClose={() => setConfirmOpen(false)}>
-        <h3 className="text-lg font-bold text-white mb-2">{t.examFinishConfirm}</h3>
-        <p className="text-sm text-slate-300 font-mono-num">
+        <h3 className="text-lg font-bold text-[#F5F2EB] mb-2">{t.examFinishConfirm}</h3>
+        <p className="text-sm text-[#D6C7A9] font-mono-num">
           {answeredCount} / {session.items.length}
         </p>
+        {session.items.length - answeredCount > 0 && (
+          <div className="qalqon-warning rounded-xl px-3.5 py-2.5 mt-3 text-xs font-medium">
+            {localizeText(
+              `Diqqat: ${session.items.length - answeredCount} ta savol javobsiz qoldi.`,
+              lang
+            )}
+          </div>
+        )}
         <div className="flex justify-end gap-2 mt-5">
           <button
             type="button"
             onClick={() => setConfirmOpen(false)}
-            className="px-4 py-2 rounded-lg text-xs font-semibold border border-white/15 text-slate-200 cursor-pointer"
+            className="px-4 py-2 rounded-lg text-xs font-semibold border border-white/15 text-[#D6C7A9] cursor-pointer"
           >
             {t.studyCancel}
           </button>
@@ -529,7 +599,7 @@ export function ExamView({
               setConfirmOpen(false);
               onFinishExam();
             }}
-            className="btn-aurora-primary px-4 py-2 rounded-lg text-xs cursor-pointer"
+            className="btn-gold-primary px-4 py-2 rounded-lg text-xs cursor-pointer"
           >
             {t.examFinish}
           </button>
@@ -542,7 +612,7 @@ export function ExamView({
         <textarea
           value={noteDraft}
           onChange={(e) => setNoteDraft(e.target.value)}
-          className="w-full min-h-[100px] p-3 rounded-xl border border-white/15 bg-[#060914]/80 text-sm text-slate-100 resize-y"
+          className="w-full min-h-[100px] p-3 rounded-xl border border-[#D6C7A9]/20 bg-[#07100D]/85 text-sm text-[#F5F2EB] resize-y"
         />
         <div className="flex justify-end gap-2 mt-4">
           <button
@@ -558,7 +628,7 @@ export function ExamView({
               if (noteModalQid) onSaveNote(noteModalQid, noteDraft.trim());
               setNoteModalQid(null);
             }}
-            className="btn-aurora-primary px-4 py-2 rounded-lg text-xs cursor-pointer"
+            className="btn-gold-primary px-4 py-2 rounded-lg text-xs cursor-pointer"
           >
             {t.studySave}
           </button>
@@ -574,7 +644,7 @@ export function ExamView({
             setReportDraft(e.target.value);
             if (reportError) setReportError(null);
           }}
-          className="w-full min-h-[100px] p-3 rounded-xl border border-white/15 bg-[#060914]/80 text-sm text-slate-100 resize-y"
+          className="w-full min-h-[100px] p-3 rounded-xl border border-[#D6C7A9]/20 bg-[#07100D]/85 text-sm text-[#F5F2EB] resize-y"
         />
         {reportError && <p className="text-xs text-rose-400 mt-1.5">{reportError}</p>}
         <div className="flex justify-end gap-2 mt-4">
@@ -596,7 +666,7 @@ export function ExamView({
               if (reportModalQid) onSubmitReport(reportModalQid, trimmed);
               setReportModalQid(null);
             }}
-            className="btn-aurora-primary px-4 py-2 rounded-lg text-xs cursor-pointer"
+            className="btn-gold-primary px-4 py-2 rounded-lg text-xs cursor-pointer"
           >
             {t.reqSubmit}
           </button>

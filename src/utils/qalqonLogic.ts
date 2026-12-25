@@ -156,17 +156,104 @@ export function buildNumberedTicket50(
 }
 
 /**
- * Official 100-question randomized exam simulator:
- * pulls 100 unique questions randomly across the entire bank (weighted cleanly across sections)
- * AND shuffles each question's A/B/C/D options randomly.
+ * Official 100-question simulation assembler (Prompt 4 & 12):
+ * STRICTLY enforces 40 COMBAT / 20 SPIRITUAL / 10 MATH / 10 PHYSICS / 20 LOGIC.
+ * Shuffles question order AND shuffles each question's 4 options while preserving `q.answer`.
  */
 export function buildShuffledExam100(approvedQuestions: Question[]): Question[] {
-  const target = Math.min(100, approvedQuestions.length);
-  const picked = shuffleArray(approvedQuestions).slice(0, target);
-  return picked.map((q) => ({
+  const quota: Record<SectionKey, number> = {
+    COMBAT: 40,
+    SPIRITUAL: 20,
+    MATH: 10,
+    PHYSICS: 10,
+    LOGIC: 20,
+  };
+  const bySec: Record<SectionKey, Question[]> = {
+    COMBAT: [],
+    SPIRITUAL: [],
+    MATH: [],
+    PHYSICS: [],
+    LOGIC: [],
+  };
+  for (const q of approvedQuestions) {
+    if (bySec[q.section]) bySec[q.section].push(q);
+  }
+  const picked: Question[] = [];
+  for (const sec of ['COMBAT', 'SPIRITUAL', 'MATH', 'PHYSICS', 'LOGIC'] as SectionKey[]) {
+    const pool = shuffleArray(bySec[sec]);
+    picked.push(...pool.slice(0, quota[sec]));
+  }
+  return shuffleArray(picked).map((q) => ({
     ...q,
     options: shuffleArray(q.options),
   }));
+}
+
+/**
+ * Free 20-question diagnostic (15 min) proportional to official distribution:
+ * 8 COMBAT / 4 SPIRITUAL / 2 MATH / 2 PHYSICS / 4 LOGIC.
+ */
+export function buildDiagnostic20(approvedQuestions: Question[]): Question[] {
+  const quota: Record<SectionKey, number> = {
+    COMBAT: 8,
+    SPIRITUAL: 4,
+    MATH: 2,
+    PHYSICS: 2,
+    LOGIC: 4,
+  };
+  const bySec: Record<SectionKey, Question[]> = {
+    COMBAT: [],
+    SPIRITUAL: [],
+    MATH: [],
+    PHYSICS: [],
+    LOGIC: [],
+  };
+  for (const q of approvedQuestions) {
+    if (bySec[q.section]) bySec[q.section].push(q);
+  }
+  const picked: Question[] = [];
+  for (const sec of ['COMBAT', 'SPIRITUAL', 'MATH', 'PHYSICS', 'LOGIC'] as SectionKey[]) {
+    picked.push(...shuffleArray(bySec[sec]).slice(0, quota[sec]));
+  }
+  return picked.map((q) => ({ ...q, options: shuffleArray(q.options) }));
+}
+
+/**
+ * Deterministic Daily Challenge (10 questions/day, identical for all users on the same UTC date).
+ */
+export function buildDailyChallenge10(
+  approvedQuestions: Question[],
+  dateKey = new Date().toISOString().slice(0, 10),
+): Question[] {
+  if (approvedQuestions.length === 0) return [];
+  let seed = 0;
+  for (let i = 0; i < dateKey.length; i++) {
+    seed = (seed * 31 + dateKey.charCodeAt(i)) >>> 0;
+  }
+  const nextRand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  const pool = [...approvedQuestions];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRand() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, 10).map((q) => ({ ...q, options: shuffleArray(q.options) }));
+}
+
+export const OFFICIAL_SCORE_WEIGHTS: Record<SectionKey, number> = {
+  COMBAT: 1.2,
+  SPIRITUAL: 1.1,
+  MATH: 1.0,
+  PHYSICS: 1.0,
+  LOGIC: 1.0,
+};
+
+export function computeTotalScore140(testScore110: number, bonusScore30: number): number {
+  const safeTest = Math.max(0, Math.min(110, Number(testScore110) || 0));
+  const safeBonus = Math.max(0, Math.min(30, Number(bonusScore30) || 0));
+  return Math.round((safeTest + safeBonus) * 10) / 10;
 }
 
 export function buildWeakAreaQuiz(
@@ -188,27 +275,36 @@ export function calculateExamScore(
   correct: number;
   total: number;
   pct: number;
-  sections: Partial<Record<SectionKey, { c: number; t: number }>>;
+  weightedScore: number;
+  maxWeightedScore: number;
+  sections: Partial<Record<SectionKey, { c: number; t: number; pts: number; maxPts: number }>>;
   topics: Record<string, { c: number; t: number }>;
   wrongIds: string[];
   correctIds: string[];
 } {
   let correct = 0;
-  const sections: Partial<Record<SectionKey, { c: number; t: number }>> = {};
+  let weightedScore = 0;
+  let maxWeightedScore = 0;
+  const sections: Partial<Record<SectionKey, { c: number; t: number; pts: number; maxPts: number }>> = {};
   const topics: Record<string, { c: number; t: number }> = {};
   const wrongIds: string[] = [];
   const correctIds: string[] = [];
 
   items.forEach((q, idx) => {
-    if (!sections[q.section]) sections[q.section] = { c: 0, t: 0 };
+    const w = OFFICIAL_SCORE_WEIGHTS[q.section] ?? 1.0;
+    if (!sections[q.section]) sections[q.section] = { c: 0, t: 0, pts: 0, maxPts: 0 };
     sections[q.section]!.t += 1;
+    sections[q.section]!.maxPts = Math.round((sections[q.section]!.maxPts + w) * 10) / 10;
+    maxWeightedScore += w;
 
     if (!topics[q.topic]) topics[q.topic] = { c: 0, t: 0 };
     topics[q.topic].t += 1;
 
     if (answers[idx] === q.answer) {
       correct += 1;
+      weightedScore += w;
       sections[q.section]!.c += 1;
+      sections[q.section]!.pts = Math.round((sections[q.section]!.pts + w) * 10) / 10;
       topics[q.topic].c += 1;
       correctIds.push(q.id);
     } else {
@@ -216,9 +312,59 @@ export function calculateExamScore(
     }
   });
 
+  const roundedWeighted = Math.min(110, Math.round(weightedScore * 10) / 10);
+  const roundedMax = Math.min(110, Math.round(maxWeightedScore * 10) / 10);
   const total = items.length;
   const pct = total > 0 ? Math.round((correct / total) * 100) : 0;
-  return { correct, total, pct, sections, topics, wrongIds, correctIds };
+  return {
+    correct,
+    total,
+    pct,
+    weightedScore: roundedWeighted,
+    maxWeightedScore: roundedMax,
+    sections,
+    topics,
+    wrongIds,
+    correctIds,
+  };
+}
+
+export const SRS_INTERVALS = [1, 3, 7, 14, 30] as const;
+
+export function getNextSrsInterval(currentDays: number, wasCorrect: boolean): number {
+  if (!wasCorrect) return 1;
+  const idx = SRS_INTERVALS.findIndex((d) => d > currentDays);
+  return idx === -1 ? 30 : SRS_INTERVALS[idx];
+}
+
+export function validateQuestionForPublish(q: Question): { ok: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (!q.text || q.text.trim().length < 5) errors.push("Savol matni juda qisqa.");
+  if (!Array.isArray(q.options) || q.options.length !== 4) errors.push("Savolda aynan 4 ta variant bölişi şart.");
+  const matches = q.options.filter((opt) => opt.trim() === q.answer.trim());
+  if (matches.length !== 1) errors.push("Savolda aynan 1 ta töğri javob bölişi şart.");
+  if (new Set(q.options.map((o) => o.trim().toLowerCase())).size !== q.options.length) {
+    errors.push("Bir xil takrorlangan variant mavjud.");
+  }
+  if (!q.source || q.source.trim().length < 3) errors.push("Manba körsatilmagan savol naşr etilmaydi.");
+  if (!q.explanation || q.explanation.trim().length < 5) errors.push("İzohsiz savol naşr etilmaydi.");
+  return { ok: errors.length === 0, errors };
+}
+
+export function build7DayStudyPlan(
+  weakTopics: { topic: string; pct: number }[],
+): { day: number; focus: string; task: string }[] {
+  const sorted = [...weakTopics].sort((a, b) => a.pct - b.pct);
+  const pick = (i: number) => sorted[i]?.topic ?? 'Umumharbiy nizomlar';
+  return [
+    { day: 1, focus: pick(0), task: '25 ta mavzuviy savol + xatolar tahlili' },
+    { day: 2, focus: pick(1), task: 'Ensiklopediya maqolasi + 20 ta maşq' },
+    { day: 3, focus: pick(2), task: 'Xatolar daftaridan takrorlaş (1/3/7 kun)' },
+    { day: 4, focus: pick(0), task: '50 savollik bilet (vaqt bilan)' },
+    { day: 5, focus: pick(3), task: 'Matematika va fizika formula takrori (20 savol)' },
+    { day: 6, focus: 'Mantiqiy savollar', task: 'Kunlik 10 savol + 25 talik tezkor maşq' },
+    { day: 7, focus: 'Umumiy nazorat', task: '100 savollik rasmiy simulyatsiya (150 daq.)' },
+  ];
 }
 
 export function computeDashboardStats(history: ExamHistoryEntry[]) {

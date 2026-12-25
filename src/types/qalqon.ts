@@ -10,7 +10,8 @@ export type PageId =
   | 'encyclopedia'
   | 'study'
   | 'dashboard'
-  | 'admin';
+  | 'admin'
+  | 'legal';
 
 export type SectionKey = 'COMBAT' | 'SPIRITUAL' | 'LOGIC' | 'MATH' | 'PHYSICS';
 
@@ -75,10 +76,12 @@ export interface ExamHistoryEntry {
   score: number;
   total: number;
   pct: number;
+  weightedScore?: number;
+  maxWeightedScore?: number;
   durationSec?: number;
   avgSecPerQ?: number;
   sectionTime?: Partial<Record<SectionKey, number>>;
-  sections: Partial<Record<SectionKey, { c: number; t: number }>>;
+  sections: Partial<Record<SectionKey, { c: number; t: number; pts?: number; maxPts?: number }>>;
   topics?: Record<string, { c: number; t: number }>;
 }
 

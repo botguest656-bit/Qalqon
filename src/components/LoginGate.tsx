@@ -1,4 +1,4 @@
-import { Eye, EyeOff, KeyRound, Loader2, LogIn, UserRound } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, KeyRound, Loader2, LogIn, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { localizeText, type FullTranslations } from '../data/i18n';
 import type { LangCode } from '../types/qalqon';
@@ -11,10 +11,11 @@ interface LoginGateProps {
   authError: string | null;
   onLangChange: (lang: LangCode) => void;
   onSignIn: (login: string, password: string) => Promise<void>;
+  onBack?: () => void;
 }
 
 const LANG_OPTS: { code: LangCode; label: string }[] = [
-  { code: 'uz-latn', label: 'ŌZ' },
+  { code: 'uz-latn', label: 'ÖZ' },
   { code: 'uz-cyrl', label: 'ЎЗ' },
   { code: 'ru', label: 'RU' },
   { code: 'en', label: 'EN' },
@@ -27,6 +28,7 @@ export function LoginGate({
   authError,
   onLangChange,
   onSignIn,
+  onBack,
 }: LoginGateProps) {
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
@@ -76,15 +78,14 @@ export function LoginGate({
   );
 
   return (
-    <div className="min-h-screen w-full flex flex-col items-center justify-center p-5 relative overflow-hidden">
-      {/* Subtle aurora backdrop matching app shell */}
+    <div className="min-h-screen w-full flex flex-col items-center justify-center p-5 relative overflow-hidden bg-[#07100D]">
       <div
-        className="pointer-events-none absolute -top-40 -left-40 w-[460px] h-[460px] rounded-full opacity-25 blur-3xl"
-        style={{ background: 'radial-gradient(circle, rgba(56,189,248,0.65), transparent 70%)' }}
+        className="pointer-events-none absolute -top-40 -left-40 w-[440px] h-[440px] rounded-full opacity-25 blur-3xl"
+        style={{ background: 'radial-gradient(circle, rgba(212,168,67,0.38), transparent 70%)' }}
       />
       <div
-        className="pointer-events-none absolute -bottom-44 -right-40 w-[480px] h-[480px] rounded-full opacity-20 blur-3xl"
-        style={{ background: 'radial-gradient(circle, rgba(168,85,247,0.65), transparent 70%)' }}
+        className="pointer-events-none absolute -bottom-44 -right-40 w-[460px] h-[460px] rounded-full opacity-20 blur-3xl"
+        style={{ background: 'radial-gradient(circle, rgba(73,165,125,0.45), transparent 70%)' }}
       />
 
       <div className="relative z-10 w-full max-w-[420px]">
@@ -93,15 +94,15 @@ export function LoginGate({
           <div className="flex items-center gap-3">
             <TsLogo size={42} />
             <div className="leading-tight">
-              <div className="text-lg font-extrabold tracking-[0.08em] text-gradient-aurora">
+              <div className="text-lg font-extrabold tracking-[0.12em] text-[#E7C46A]">
                 QALQON
               </div>
-              <div className="text-[11px] text-slate-400">{t.brandSub}</div>
+              <div className="text-[11px] text-[#A8B6AD]">{t.brandSub}</div>
             </div>
           </div>
 
           <div
-            className="inline-flex items-center gap-0.5 p-1 rounded-xl border border-white/10 bg-[#0b1224]/80"
+            className="inline-flex items-center gap-0.5 p-1 rounded-xl border border-white/10 bg-[#0C1914]/90"
             role="group"
             aria-label="Language"
           >
@@ -112,8 +113,8 @@ export function LoginGate({
                 onClick={() => onLangChange(opt.code)}
                 className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
                   lang === opt.code
-                    ? 'bg-sky-500/25 text-sky-200 border border-sky-400/40'
-                    : 'text-slate-400 hover:text-white border border-transparent'
+                    ? 'bg-[#D4A843]/22 text-[#E7C46A] border border-[#D4A843]/45'
+                    : 'text-[#A8B6AD] hover:text-[#F5F2EB] border border-transparent'
                 }`}
               >
                 {opt.label}
@@ -123,16 +124,28 @@ export function LoginGate({
         </div>
 
         {/* Single centered Login + Parol card */}
-        <div className="glass-surface rounded-3xl p-7 sm:p-8 border border-white/12 shadow-[0_24px_80px_rgba(0,0,0,0.55)]">
-          <h1 className="text-2xl font-bold text-white tracking-tight mb-6">{title}</h1>
+        <div className="qalqon-card rounded-3xl p-7 sm:p-8 shadow-[0_24px_80px_rgba(0,0,0,0.6)]">
+          <div className="flex items-center justify-between gap-2 mb-6">
+            <h1 className="text-2xl font-bold text-[#F5F2EB] tracking-tight">{title}</h1>
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#D6C7A9] hover:text-[#F5F2EB] cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>{localizeText('Bosh sahifa', lang)}</span>
+              </button>
+            )}
+          </div>
 
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             <label className="block">
-              <span className="block text-xs font-semibold text-slate-300 mb-1.5">
+              <span className="block text-xs font-semibold text-[#D6C7A9] mb-1.5">
                 {loginLabel}
               </span>
               <div className="relative">
-                <UserRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <UserRound className="w-4 h-4 text-[#A8B6AD] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   name="login"
@@ -144,17 +157,17 @@ export function LoginGate({
                   value={login}
                   onChange={(e) => setLogin(e.target.value)}
                   placeholder={loginPlaceholder}
-                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-white/15 bg-[#060914]/85 text-sm text-white placeholder:text-slate-500 outline-none focus:border-sky-400/70 focus:ring-2 focus:ring-sky-400/20 font-mono-num"
+                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-white/15 bg-[#07100D]/90 text-sm text-[#F5F2EB] placeholder:text-[#6D7C74] outline-none focus:border-[#D4A843] focus:ring-2 focus:ring-[#D4A843]/20 font-mono-num"
                 />
               </div>
             </label>
 
             <label className="block">
-              <span className="block text-xs font-semibold text-slate-300 mb-1.5">
+              <span className="block text-xs font-semibold text-[#D6C7A9] mb-1.5">
                 {passwordLabel}
               </span>
               <div className="relative">
-                <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <KeyRound className="w-4 h-4 text-[#A8B6AD] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type={showPass ? 'text' : 'password'}
                   name="password"
@@ -163,13 +176,13 @@ export function LoginGate({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={passwordPlaceholder}
-                  className="w-full pl-10 pr-11 py-3 rounded-xl border border-white/15 bg-[#060914]/85 text-sm text-white placeholder:text-slate-500 outline-none focus:border-sky-400/70 focus:ring-2 focus:ring-sky-400/20"
+                  className="w-full pl-10 pr-11 py-3 rounded-xl border border-white/15 bg-[#07100D]/90 text-sm text-[#F5F2EB] placeholder:text-[#6D7C74] outline-none focus:border-[#D4A843] focus:ring-2 focus:ring-[#D4A843]/20"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPass((v) => !v)}
                   aria-label={showPass ? 'Hide password' : 'Show password'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1 cursor-pointer"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#A8B6AD] hover:text-[#F5F2EB] p-1 cursor-pointer"
                 >
                   {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -185,7 +198,7 @@ export function LoginGate({
             <button
               type="submit"
               disabled={authLoading}
-              className="btn-aurora-primary w-full py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 mt-2"
+              className="btn-gold-primary w-full py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 mt-2"
             >
               {authLoading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -195,6 +208,13 @@ export function LoginGate({
               <span>{submitLabel}</span>
             </button>
           </form>
+
+          <p className="text-[11px] text-[#8E9E95] mt-5 text-center leading-relaxed">
+            {localizeText(
+              'Diagnostika va ensiklopediyadan röyxatdan ötmasdan ham foydalaniş mumkin.',
+              lang
+            )}
+          </p>
         </div>
       </div>
     </div>

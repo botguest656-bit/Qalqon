@@ -1,6 +1,6 @@
 import { BookOpen, CheckCircle2, HelpCircle, Layers, Search, Sparkles, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { localizeText, type FullTranslations } from '../data/i18n';
+import { localizeText, normalizeUzSearch, type FullTranslations } from '../data/i18n';
 import { ALL_TOPICS, SECTION_ORDER, SECTIONS } from '../data/seed';
 import type { LangCode, Question, SectionKey, TopicMeta } from '../types/qalqon';
 import { formatNumberSpaced } from '../utils/qalqonLogic';
@@ -58,23 +58,23 @@ export function TopicsView({
   }, [approvedQuestions, mistakes]);
 
   const filteredTopics = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = normalizeUzSearch(query);
     return ALL_TOPICS.filter((topic) => {
       if (secFilter !== 'ALL' && topic.section !== secFilter) return false;
       if (!q) return true;
       return (
-        topic.id.toLowerCase().includes(q) ||
-        localizeText(topic.id, lang).toLowerCase().includes(q) ||
-        topic.desc.toLowerCase().includes(q) ||
-        topic.factSummary.toLowerCase().includes(q) ||
-        topic.keyFacts.some((f) => f.toLowerCase().includes(q)) ||
-        t.sections[topic.section].toLowerCase().includes(q)
+        normalizeUzSearch(topic.id).includes(q) ||
+        normalizeUzSearch(localizeText(topic.id, lang)).includes(q) ||
+        normalizeUzSearch(topic.desc).includes(q) ||
+        normalizeUzSearch(topic.factSummary).includes(q) ||
+        topic.keyFacts.some((f) => normalizeUzSearch(f).includes(q)) ||
+        normalizeUzSearch(t.sections[topic.section]).includes(q)
       );
     });
   }, [query, secFilter, lang, t.sections]);
 
   const questionMatches = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = normalizeUzSearch(query);
     const list: Question[] = [];
     for (const item of approvedQuestions) {
       if (secFilter !== 'ALL' && item.section !== secFilter) continue;
@@ -83,11 +83,11 @@ export function TopicsView({
         continue;
       }
       if (
-        item.text.toLowerCase().includes(q) ||
-        item.answer.toLowerCase().includes(q) ||
-        item.topic.toLowerCase().includes(q) ||
-        item.explanation.toLowerCase().includes(q) ||
-        item.source.toLowerCase().includes(q)
+        normalizeUzSearch(item.text).includes(q) ||
+        normalizeUzSearch(item.answer).includes(q) ||
+        normalizeUzSearch(item.topic).includes(q) ||
+        normalizeUzSearch(item.explanation).includes(q) ||
+        normalizeUzSearch(item.source).includes(q)
       ) {
         list.push(item);
       }
@@ -96,7 +96,7 @@ export function TopicsView({
   }, [approvedQuestions, query, secFilter]);
 
   const applyKeyword = (kw: string) => {
-    if (query.toLowerCase() === kw.toLowerCase()) {
+    if (normalizeUzSearch(query) === normalizeUzSearch(kw)) {
       setQuery('');
     } else {
       setQuery(kw);
@@ -111,27 +111,27 @@ export function TopicsView({
   return (
     <section className="max-w-[1240px] mx-auto px-5 py-10 pb-16 animate-fade-up">
       {/* Header + Search Panel */}
-      <div className="glass-surface aurora-border rounded-3xl p-6 sm:p-7 mb-6">
+      <div className="qalqon-card rounded-3xl p-6 sm:p-7 mb-6">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-5">
           <div>
-            <div className="inline-flex items-center gap-2 text-xs font-bold text-sky-300 mb-2">
-              <Sparkles className="w-3.5 h-3.5 text-pink-400" />
+            <div className="inline-flex items-center gap-2 text-xs font-bold text-[#E7C46A] mb-2">
+              <Sparkles className="w-3.5 h-3.5 text-[#D4A843]" />
               <span>
                 {formatNumberSpaced(approvedQuestions.length)} {t.topicsQuestions} · 24 fan
               </span>
             </div>
-            <h2 className="text-2xl md:text-3xl font-bold text-white">{t.topicsTitle}</h2>
-            <p className="text-sm text-slate-400 mt-1.5 max-w-[680px]">{t.topicsDesc}</p>
+            <h2 className="text-2xl md:text-3xl font-bold text-[#F5F2EB]">{t.topicsTitle}</h2>
+            <p className="text-sm text-[#A8B6AD] mt-1.5 max-w-[680px]">{t.topicsDesc}</p>
           </div>
 
-          <div className="flex items-center gap-2 bg-[#060914]/80 border border-white/10 p-1 rounded-xl shrink-0">
+          <div className="flex items-center gap-2 bg-[#07100D]/90 border border-white/10 p-1 rounded-xl shrink-0">
             <button
               type="button"
               onClick={() => setMode('subjects')}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 mode === 'subjects'
-                  ? 'bg-gradient-to-r from-[#F43F5E]/30 via-[#3B82F6]/30 to-[#10B981]/30 text-white border border-white/15'
-                  : 'text-slate-400 hover:text-slate-100'
+                  ? 'bg-[#D4A843]/22 text-[#E7C46A] border border-[#D4A843]/45'
+                  : 'text-[#A8B6AD] hover:text-[#F5F2EB]'
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
@@ -142,8 +142,8 @@ export function TopicsView({
               onClick={() => setMode('questions')}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 mode === 'questions'
-                  ? 'bg-gradient-to-r from-[#F43F5E]/30 via-[#3B82F6]/30 to-[#10B981]/30 text-white border border-white/15'
-                  : 'text-slate-400 hover:text-slate-100'
+                  ? 'bg-[#D4A843]/22 text-[#E7C46A] border border-[#D4A843]/45'
+                  : 'text-[#A8B6AD] hover:text-[#F5F2EB]'
               }`}
             >
               <HelpCircle className="w-3.5 h-3.5" />
@@ -154,24 +154,24 @@ export function TopicsView({
           </div>
         </div>
 
-        {/* Instant Search Input */}
+        {/* Instant Search Input (supports old sh/ch/o'/g' and new ş/ç/ö/ğ) */}
         <div className="flex flex-col sm:flex-row gap-3 mb-4">
           <label className="relative flex-1">
             <span className="sr-only">{t.topicsSearch}</span>
-            <Search className="w-4 h-4 text-sky-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#D4A843] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={localizeText('Kalit so‘z, qurol nomi, formula yoki savol qidiring...', lang)}
-              className="w-full pl-10 pr-10 py-3 rounded-xl border border-white/15 bg-[#060914]/90 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 transition-colors"
+              placeholder={localizeText("Kalit söz, qurol nomi, formula (eski va yangi alifboda: otish = otiş)...", lang)}
+              className="w-full pl-10 pr-10 py-3 rounded-xl border border-white/15 bg-[#07100D]/90 text-sm text-[#F5F2EB] placeholder:text-[#6D7C74] focus:border-[#D4A843] outline-none transition-colors"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="Clear search"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#A8B6AD] hover:text-[#F5F2EB] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -181,11 +181,11 @@ export function TopicsView({
 
         {/* Quick Keyword Filter Bar */}
         <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="text-[11px] font-semibold text-slate-400 mr-1">
+          <span className="text-[11px] font-semibold text-[#A8B6AD] mr-1">
             {localizeText('Tezkor filtrlar:', lang)}
           </span>
           {QUICK_KEYWORDS.map((kw) => {
-            const active = query.toLowerCase() === kw.toLowerCase();
+            const active = normalizeUzSearch(query) === normalizeUzSearch(kw);
             return (
               <button
                 key={kw}
@@ -193,8 +193,8 @@ export function TopicsView({
                 onClick={() => applyKeyword(kw)}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-mono-num font-semibold border transition-all cursor-pointer ${
                   active
-                    ? 'border-pink-400/70 bg-pink-500/20 text-white'
-                    : 'border-white/10 bg-[#0C1224]/70 text-slate-300 hover:border-sky-400/45 hover:text-white'
+                    ? 'border-[#D4A843] bg-[#D4A843]/22 text-[#E7C46A]'
+                    : 'border-white/10 bg-[#07100D]/70 text-[#D6C7A9] hover:border-[#D4A843]/50 hover:text-[#F5F2EB]'
                 }`}
               >
                 #{kw}
@@ -211,8 +211,8 @@ export function TopicsView({
           onClick={() => setSecFilter('ALL')}
           className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
             secFilter === 'ALL'
-              ? 'bg-gradient-to-r from-[#F43F5E]/25 via-[#3B82F6]/25 to-[#10B981]/25 border-white/25 text-white'
-              : 'border-white/10 bg-[#0C1224]/60 text-slate-400 hover:text-slate-100'
+              ? 'bg-[#D4A843]/22 border-[#D4A843]/60 text-[#E7C46A]'
+              : 'border-white/10 bg-[#0C1914]/70 text-[#A8B6AD] hover:text-[#F5F2EB]'
           }`}
         >
           {t.topicsAllFilter}
@@ -224,8 +224,8 @@ export function TopicsView({
             onClick={() => setSecFilter(sec)}
             className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
               secFilter === sec
-                ? 'bg-white/10 border-white/25 text-white'
-                : 'border-white/10 bg-[#0C1224]/60 text-slate-400 hover:text-slate-100'
+                ? 'bg-[#49A57D]/20 border-[#49A57D]/60 text-[#F5F2EB]'
+                : 'border-white/10 bg-[#0C1914]/70 text-[#A8B6AD] hover:text-[#F5F2EB]'
             }`}
           >
             {t.sections[sec]}
@@ -241,7 +241,7 @@ export function TopicsView({
               <button
                 type="button"
                 onClick={() => setMode('questions')}
-                className="btn-aurora-primary px-4 py-2 rounded-xl text-xs cursor-pointer"
+                className="btn-gold-primary px-4 py-2 rounded-xl text-xs cursor-pointer"
               >
                 {localizeText('Savollar ichidan ko‘rish', lang)} ({questionMatches.length})
               </button>
@@ -289,7 +289,7 @@ export function TopicsView({
                       <button
                         type="button"
                         onClick={() => onPracticeTopic(topic.id)}
-                        className="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold btn-aurora-primary cursor-pointer"
+                        className="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold btn-gold-primary cursor-pointer"
                       >
                         {t.topicsStartBtn}
                       </button>
@@ -442,7 +442,7 @@ export function TopicsView({
                 setInfoTopic(null);
                 onPracticeTopic(id);
               }}
-              className="w-full btn-aurora-primary py-2.5 rounded-xl text-xs cursor-pointer"
+              className="w-full btn-gold-primary py-2.5 rounded-xl text-xs cursor-pointer"
             >
               {t.encPracticeBtn}
             </button>

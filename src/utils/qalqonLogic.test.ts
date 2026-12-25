@@ -3,17 +3,23 @@ import { describe, it } from 'node:test';
 import { QUESTION_BANK, BANK_COUNTS } from '../data/questionBank';
 import { ALL_24_SUBJECTS } from '../data/subjects';
 import { ENC_ENTRIES, MILITARY_GLOSSARY } from '../data/seed';
-import { toNewUzbekAlphabet, TRANSLATIONS } from '../data/i18n';
+import { normalizeUzSearch, toNewUzbekAlphabet, TRANSLATIONS } from '../data/i18n';
 import {
+  buildDailyChallenge10,
+  buildDiagnostic20,
   buildNumberedTicket50,
   buildShuffledExam100,
+  calculateExamScore,
   canAddAdmin,
   computeDashboardStats,
+  computeTotalScore140,
+  getNextSrsInterval,
   isOfficerRank,
   resolveActualRole,
+  validateQuestionForPublish,
 } from './qalqonLogic';
 
-describe('QALQON 5,000 Unique Bank & 100×50 Ticket Suite', () => {
+describe('QALQON 5,000 Unique Bank, Official Simulation & Prompts 0–12 Suite', () => {
   it('contains exact 5,000 questions across all 5 sections and 24 subjects with ZERO duplicates', () => {
     assert.equal(QUESTION_BANK.length, 5000);
     assert.equal(BANK_COUNTS.COMBAT, 2000);
@@ -23,23 +29,17 @@ describe('QALQON 5,000 Unique Bank & 100×50 Ticket Suite', () => {
     assert.equal(BANK_COUNTS.PHYSICS, 500);
     assert.equal(ALL_24_SUBJECTS.length, 24);
 
-    const norm = (s: string) =>
-      s
-        .toLowerCase()
-        .replace(/ç/g, 'ch')
-        .replace(/ş/g, 'sh')
-        .replace(/ö/g, 'o')
-        .replace(/ğ/g, 'g')
-        .replace(/[^a-z0-9\u0400-\u04ff]/g, '');
     const seen = new Set<string>();
     const topics = new Set<string>();
     for (const q of QUESTION_BANK) {
-      const k = norm(q.text);
+      const k = normalizeUzSearch(q.text).replace(/[^a-z0-9\u0400-\u04ff]/g, '');
       assert.ok(!seen.has(k), `Duplicate detected: ${q.id} -> ${q.text}`);
       seen.add(k);
       topics.add(q.topic);
-      assert.ok(q.options.includes(q.answer), `Answer missing from options on ${q.id}`);
       assert.equal(q.options.length, 4, `Expected 4 options on ${q.id}`);
+      const matches = q.options.filter((o) => o === q.answer);
+      assert.equal(matches.length, 1, `Expected exactly 1 matching option on ${q.id}`);
+      assert.ok(q.source && q.source.trim().length > 0, `Missing source on ${q.id}`);
     }
     assert.equal(topics.size, 24);
   });
@@ -53,7 +53,6 @@ describe('QALQON 5,000 Unique Bank & 100×50 Ticket Suite', () => {
         assert.ok(!usedIds.has(q.id), `Question ${q.id} reused across tickets`);
         usedIds.add(q.id);
       }
-      // Verify sequential section ordering inside every ticket
       const sectionWeights: Record<string, number> = { COMBAT: 0, SPIRITUAL: 1, LOGIC: 2, MATH: 3, PHYSICS: 4 };
       for (let i = 1; i < ticket.length; i++) {
         assert.ok(
@@ -74,14 +73,64 @@ describe('QALQON 5,000 Unique Bank & 100×50 Ticket Suite', () => {
     assert.deepEqual([...p1, ...p2].map((q) => q.id), full.map((q) => q.id));
   });
 
-  it('builds a randomly shuffled 100-question exam with unique items and intact answers', () => {
+  it('builds exact 40/20/10/10/20 official 100-question simulation with shuffled intact answers', () => {
     const exam = buildShuffledExam100(QUESTION_BANK);
     assert.equal(exam.length, 100);
     const ids = new Set(exam.map((q) => q.id));
     assert.equal(ids.size, 100);
+
+    const counts: Record<string, number> = { COMBAT: 0, SPIRITUAL: 0, MATH: 0, PHYSICS: 0, LOGIC: 0 };
     for (const q of exam) {
-      assert.ok(q.options.includes(q.answer));
+      counts[q.section] = (counts[q.section] ?? 0) + 1;
+      assert.equal(q.options.filter((o) => o === q.answer).length, 1);
     }
+    assert.deepEqual(counts, { COMBAT: 40, SPIRITUAL: 20, MATH: 10, PHYSICS: 10, LOGIC: 20 });
+
+    const perfectAnswers: Record<number, string> = {};
+    exam.forEach((q, idx) => {
+      perfectAnswers[idx] = q.answer;
+    });
+    const score = calculateExamScore(exam, perfectAnswers);
+    assert.equal(score.correct, 100);
+    assert.equal(score.weightedScore, 110);
+    assert.equal(score.maxWeightedScore, 110);
+    assert.ok(score.weightedScore <= 110);
+    assert.equal(computeTotalScore140(110, 30), 140);
+    assert.equal(computeTotalScore140(150, 99), 140);
+  });
+
+  it('builds proportional 20-question diagnostic (8/4/2/2/4) and deterministic daily 10-question challenge', () => {
+    const diag = buildDiagnostic20(QUESTION_BANK);
+    assert.equal(diag.length, 20);
+    const counts: Record<string, number> = { COMBAT: 0, SPIRITUAL: 0, MATH: 0, PHYSICS: 0, LOGIC: 0 };
+    for (const q of diag) counts[q.section] += 1;
+    assert.deepEqual(counts, { COMBAT: 8, SPIRITUAL: 4, MATH: 2, PHYSICS: 2, LOGIC: 4 });
+
+    const d1 = buildDailyChallenge10(QUESTION_BANK, '2026-12-25');
+    const d2 = buildDailyChallenge10(QUESTION_BANK, '2026-12-25');
+    assert.equal(d1.length, 10);
+    assert.deepEqual(d1.map((q) => q.id), d2.map((q) => q.id));
+  });
+
+  it('enforces SRS intervals (1 -> 3 -> 7 -> 14 -> 30) and question publish validation rules', () => {
+    assert.equal(getNextSrsInterval(1, true), 3);
+    assert.equal(getNextSrsInterval(3, true), 7);
+    assert.equal(getNextSrsInterval(7, true), 14);
+    assert.equal(getNextSrsInterval(14, true), 30);
+    assert.equal(getNextSrsInterval(30, true), 30);
+    assert.equal(getNextSrsInterval(14, false), 1);
+
+    const badQ = {
+      ...QUESTION_BANK[0],
+      source: '',
+      explanation: '',
+      options: ['A', 'A', 'B', 'C'],
+      answer: 'Z',
+    };
+    const res = validateQuestionForPublish(badQ);
+    assert.equal(res.ok, false);
+    assert.ok(res.errors.length >= 3);
+    assert.equal(validateQuestionForPublish(QUESTION_BANK[0]).ok, true);
   });
 
   it('enforces max 2 Admins and strictly junior officer (Leytenant+) rank eligibility', () => {
@@ -144,16 +193,20 @@ describe('QALQON 5,000 Unique Bank & 100×50 Ticket Suite', () => {
     assert.ok(MILITARY_GLOSSARY.length >= 60);
   });
 
-  it('converts Uzbek Latin UI text to the new alphabet (ō, ğ, ş, ç) while protecting logins and emails', () => {
+  it('converts Uzbek Latin UI text to the new alphabet (Öö, Ğğ, Şş, Çç) and cross-matches old/new search', () => {
     assert.equal(
       toNewUzbekAlphabet('Bosh sahifa · O‘quv vositalari · To‘g‘ri · Chiqish'),
-      'Boş sahifa · Ōquv vositalari · Tōğri · Çiqiş',
+      'Boş sahifa · Öquv vositalari · Töğri · Çiqiş',
     );
     assert.equal(
       toNewUzbekAlphabet('nullname385 admin0127 botguest656@gmail.com'),
       'nullname385 admin0127 botguest656@gmail.com',
     );
+    assert.equal(normalizeUzSearch('otish tayyorgarligi'), normalizeUzSearch('otiş tayyorgarligi'));
+    assert.equal(normalizeUzSearch("to'g'ri"), normalizeUzSearch('töğri'));
+    assert.equal(normalizeUzSearch('boshqaruv'), normalizeUzSearch('boşqaruv'));
+    assert.equal(normalizeUzSearch('chizma'), normalizeUzSearch('çizma'));
     assert.ok(TRANSLATIONS['uz-latn'].navHome.includes('ş'));
-    assert.ok(TRANSLATIONS['uz-latn'].navStudy.includes('Ō'));
+    assert.ok(TRANSLATIONS['uz-latn'].navStudy.includes('Ö'));
   });
 });
