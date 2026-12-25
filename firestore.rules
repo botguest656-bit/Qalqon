@@ -1,0 +1,208 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isOwner() {
+      return isVerified() && request.auth.token.email.lower() == 'botguest656@gmail.com';
+    }
+    function emailKey() {
+      return request.auth.token.email.lower().replace('[@.]', '_');
+    }
+    function isAdmin() {
+      return isOwner() || (isVerified() && exists(/databases/$(database)/documents/admins/$(emailKey())));
+    }
+    function isApprovedUser() {
+      return isAdmin() || (isVerified() && exists(/databases/$(database)/documents/approvedUsers/$(emailKey())));
+    }
+
+    // Entity validators (anti-update-gap blueprints)
+    function isValidUserProfile(d, userId) {
+      return d.keys().hasAll(['uid', 'email', 'displayName', 'xp', 'streak', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'email', 'displayName', 'xp', 'streak', 'bookmarks', 'mistakes', 'history', 'notes', 'srs', 'updatedAt'])
+        && d.uid is string && d.uid == userId && d.uid.size() <= 128
+        && d.email is string && d.email.size() >= 3 && d.email.size() <= 180
+        && d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 120
+        && d.xp is int && d.xp >= 0 && d.xp <= 10000000
+        && d.streak is int && d.streak >= 0 && d.streak <= 10000
+        && (!('bookmarks' in d) || (d.bookmarks is list && d.bookmarks.size() <= 500 && (d.bookmarks.size() == 0 || d.bookmarks[0] is string)))
+        && (!('mistakes' in d) || (d.mistakes is list && d.mistakes.size() <= 1000 && (d.mistakes.size() == 0 || d.mistakes[0] is string)))
+        && (!('history' in d) || (d.history is list && d.history.size() <= 100 && (d.history.size() == 0 || d.history[0] is map)))
+        && (!('notes' in d) || (d.notes is map && d.notes.size() <= 300))
+        && (!('srs' in d) || (d.srs is map && d.srs.size() <= 500))
+        && d.updatedAt == request.time;
+    }
+
+    function isValidAdminMember(d) {
+      return d.keys().hasAll(['email', 'name', 'role', 'addedBy', 'createdAt'])
+        && d.keys().hasOnly(['email', 'name', 'role', 'addedBy', 'createdAt'])
+        && d.email is string && d.email.size() >= 3 && d.email.size() <= 180
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 120
+        && d.role == 'ADMIN'
+        && d.addedBy is string && d.addedBy.size() >= 3 && d.addedBy.size() <= 180
+        && d.createdAt == request.time;
+    }
+
+    function isValidApprovedUser(d) {
+      return d.keys().hasAll(['email', 'name', 'addedBy', 'createdAt'])
+        && d.keys().hasOnly(['email', 'name', 'unit', 'addedBy', 'createdAt'])
+        && d.email is string && d.email.size() >= 3 && d.email.size() <= 180
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 120
+        && (!('unit' in d) || (d.unit is string && d.unit.size() <= 160))
+        && d.addedBy is string && d.addedBy.size() >= 3 && d.addedBy.size() <= 180
+        && d.createdAt == request.time;
+    }
+
+    function isValidAccessRequest(d) {
+      return d.keys().hasAll(['email', 'fullName', 'status', 'createdAt'])
+        && d.keys().hasOnly(['email', 'fullName', 'unit', 'message', 'status', 'createdAt'])
+        && d.email is string && d.email.size() >= 3 && d.email.size() <= 180
+        && d.fullName is string && d.fullName.size() >= 2 && d.fullName.size() <= 120
+        && (!('unit' in d) || (d.unit is string && d.unit.size() <= 160))
+        && (!('message' in d) || (d.message is string && d.message.size() <= 600))
+        && d.status in ['pending', 'approved', 'rejected']
+        && d.createdAt == request.time;
+    }
+
+    function isValidCustomQuestion(d) {
+      return d.keys().hasAll(['text', 'answer', 'options', 'topic', 'section', 'status', 'createdBy', 'createdAt'])
+        && d.keys().hasOnly(['text', 'answer', 'options', 'topic', 'section', 'status', 'explanation', 'source', 'createdBy', 'createdAt'])
+        && d.text is string && d.text.size() >= 5 && d.text.size() <= 500
+        && d.answer is string && d.answer.size() >= 1 && d.answer.size() <= 200
+        && d.options is list && d.options.size() >= 2 && d.options.size() <= 6 && d.options[0] is string
+        && d.topic is string && d.topic.size() >= 1 && d.topic.size() <= 100
+        && d.section in ['COMBAT', 'SPIRITUAL', 'LOGIC', 'MATH', 'PHYSICS']
+        && d.status in ['approved', 'pending', 'rejected']
+        && (!('explanation' in d) || (d.explanation is string && d.explanation.size() <= 600))
+        && (!('source' in d) || (d.source is string && d.source.size() <= 200))
+        && d.createdBy is string && d.createdBy.size() >= 1 && d.createdBy.size() <= 128
+        && d.createdAt == request.time;
+    }
+
+    function isValidErrorReport(d) {
+      return d.keys().hasAll(['qId', 'reason', 'status', 'reporterUid', 'createdAt'])
+        && d.keys().hasOnly(['qId', 'reason', 'status', 'reporterUid', 'createdAt'])
+        && d.qId is string && d.qId.size() >= 1 && d.qId.size() <= 128
+        && d.reason is string && d.reason.size() >= 3 && d.reason.size() <= 600
+        && d.status is string && d.status.size() >= 1 && d.status.size() <= 60
+        && d.reporterUid is string && d.reporterUid.size() >= 1 && d.reporterUid.size() <= 128
+        && d.createdAt == request.time;
+    }
+
+    function isValidAuditLog(d) {
+      return d.keys().hasAll(['actor', 'action', 'detail', 'createdAt'])
+        && d.keys().hasOnly(['actor', 'action', 'detail', 'createdAt'])
+        && d.actor is string && d.actor.size() >= 1 && d.actor.size() <= 120
+        && d.action is string && d.action.size() >= 1 && d.action.size() <= 80
+        && d.detail is string && d.detail.size() >= 1 && d.detail.size() <= 400
+        && d.createdAt == request.time;
+    }
+
+    // 1. User progress (PII strictly isolated to UID owner or platform Owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isOwner());
+      allow list: if isOwner();
+      allow create: if isValidId(userId) && isSignedIn() && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId);
+      allow update: if isValidId(userId) && isSignedIn() && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'xp', 'streak', 'bookmarks', 'mistakes', 'history', 'notes', 'srs', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner();
+    }
+
+    // 2. Admins collection (ONLY owner botguest656@gmail.com manages; signed-in user may check own doc)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isVerified() && (isOwner() || adminId == emailKey());
+      allow list: if isOwner();
+      allow create: if isValidId(adminId) && isOwner() && isValidAdminMember(incoming());
+      allow update: if isValidId(adminId) && isOwner() && isValidAdminMember(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role']);
+      allow delete: if isValidId(adminId) && isOwner();
+    }
+
+    // 3. Approved regular users (managed strictly by Owner; signed-in user may check own doc)
+    match /approvedUsers/{userEmailKey} {
+      allow get: if isValidId(userEmailKey) && isVerified() && (isOwner() || userEmailKey == emailKey());
+      allow list: if isOwner();
+      allow create: if isValidId(userEmailKey) && isOwner() && isValidApprovedUser(incoming());
+      allow update: if isValidId(userEmailKey) && isOwner() && isValidApprovedUser(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'unit']);
+      allow delete: if isValidId(userEmailKey) && isOwner();
+    }
+
+    // 4. Access requests (anyone on login gate can submit pending request; only Owner can view/update/delete)
+    match /accessRequests/{reqId} {
+      allow get: if isValidId(reqId) && isOwner();
+      allow list: if isOwner();
+      allow create: if isValidId(reqId) && isValidAccessRequest(incoming()) && incoming().status == 'pending';
+      allow update: if isValidId(reqId) && isOwner()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+        && incoming().status in ['pending', 'approved', 'rejected'];
+      allow delete: if isValidId(reqId) && isOwner();
+    }
+
+    // 5. Custom questions (approved users read; Owner/Admin create & moderate)
+    match /customQuestions/{qId} {
+      allow get: if isValidId(qId) && isApprovedUser();
+      allow list: if isApprovedUser() && resource.data.status in ['approved', 'pending', 'rejected'];
+      allow create: if isValidId(qId) && isAdmin()
+        && isValidCustomQuestion(incoming())
+        && incoming().createdBy == request.auth.uid
+        && (isOwner() || incoming().status == 'pending');
+      allow update: if isValidId(qId) && isAdmin()
+        && incoming().text is string && incoming().text.size() >= 5 && incoming().text.size() <= 500
+        && incoming().answer is string && incoming().answer.size() >= 1 && incoming().answer.size() <= 200
+        && incoming().options is list && incoming().options.size() >= 2 && incoming().options.size() <= 6 && incoming().options[0] is string
+        && (!('explanation' in incoming()) || (incoming().explanation is string && incoming().explanation.size() <= 600))
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'text', 'answer', 'options', 'explanation'])
+        && incoming().status in ['approved', 'pending', 'rejected'];
+      allow delete: if isValidId(qId) && isOwner();
+    }
+
+    // 6. Error reports
+    match /errorReports/{repId} {
+      allow get: if isValidId(repId) && (isAdmin() || (isSignedIn() && existing().reporterUid == request.auth.uid));
+      allow list: if isAdmin();
+      allow create: if isValidId(repId) && isApprovedUser()
+        && isValidErrorReport(incoming())
+        && incoming().reporterUid == request.auth.uid;
+      allow update: if isValidId(repId) && isAdmin()
+        && incoming().status is string && incoming().status.size() >= 1 && incoming().status.size() <= 60
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(repId) && isOwner();
+    }
+
+    // 7. Audit logs (append-only for Owner/Admin, readable by Owner/Admin)
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin() && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    // Test connection probe (no sensitive data)
+    match /test/connection {
+      allow get: if true;
+    }
+  }
+}

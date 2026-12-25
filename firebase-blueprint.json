@@ -1,0 +1,136 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user learning progress, stats, bookmarks, notes, and exam history.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "xp": { "type": "integer" },
+        "streak": { "type": "integer" },
+        "bookmarks": { "type": "array" },
+        "mistakes": { "type": "array" },
+        "history": { "type": "array" },
+        "notes": { "type": "object" },
+        "srs": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "xp", "streak", "updatedAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Dynamic administrator record managed strictly by the platform owner.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["ADMIN"] },
+        "addedBy": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "role", "addedBy", "createdAt"]
+    },
+    "ApprovedUser": {
+      "title": "ApprovedUser",
+      "description": "Authorized regular serviceman email allowed past the login gate.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "unit": { "type": "string", "maxLength": 160 },
+        "addedBy": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "addedBy", "createdAt"]
+    },
+    "AccessRequest": {
+      "title": "AccessRequest",
+      "description": "Access request submitted from the login gate for owner review.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "unit": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "fullName", "status", "createdAt"]
+    },
+    "CustomQuestion": {
+      "title": "CustomQuestion",
+      "description": "Owner/Admin created custom single-answer question synced across sessions.",
+      "type": "object",
+      "properties": {
+        "text": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "answer": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "options": { "type": "array" },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "section": { "type": "string", "enum": ["COMBAT", "SPIRITUAL", "LOGIC", "MATH", "PHYSICS"] },
+        "status": { "type": "string", "enum": ["approved", "pending", "rejected"] },
+        "explanation": { "type": "string", "maxLength": 600 },
+        "source": { "type": "string", "maxLength": 200 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["text", "answer", "options", "topic", "section", "status", "createdBy", "createdAt"]
+    },
+    "ErrorReport": {
+      "title": "ErrorReport",
+      "description": "Question correction report submitted by authenticated servicemen.",
+      "type": "object",
+      "properties": {
+        "qId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 600 },
+        "status": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["qId", "reason", "status", "reporterUid", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative action record.",
+      "type": "object",
+      "properties": {
+        "actor": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "detail": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actor", "action", "detail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user study progress and statistics isolated per UID."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Owner-managed administrator email allowlist (empty by default)."
+    },
+    "/approvedUsers/{userEmailKey}": {
+      "schema": { "$ref": "#/entities/ApprovedUser" },
+      "description": "Owner-managed approved servicemen allowed past the login gate."
+    },
+    "/accessRequests/{reqId}": {
+      "schema": { "$ref": "#/entities/AccessRequest" },
+      "description": "Incoming access requests submitted from the login gate."
+    },
+    "/customQuestions/{qId}": {
+      "schema": { "$ref": "#/entities/CustomQuestion" },
+      "description": "Custom questions added or moderated by Owner/Admin."
+    },
+    "/errorReports/{repId}": {
+      "schema": { "$ref": "#/entities/ErrorReport" },
+      "description": "Error reports submitted by users during exam sessions."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Audit trail for Owner/Admin actions."
+    }
+  }
+}
