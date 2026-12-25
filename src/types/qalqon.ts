@@ -16,7 +16,7 @@ export type SectionKey = 'COMBAT' | 'SPIRITUAL' | 'LOGIC' | 'MATH' | 'PHYSICS';
 
 export type TicketFormat = 'Q25' | 'Q50' | 'Q100';
 
-export type TicketSplitMode = 'full100' | 'split50' | 'split25';
+export type TicketSplitMode = 'full50' | 'split25';
 
 export type QuestionStatus = 'approved' | 'pending' | 'rejected';
 
@@ -45,23 +45,28 @@ export interface TopicMeta {
   keyFacts: string[];
 }
 
-export interface ReconciliationRow {
-  cluster: string;
-  variants: string;
-  chosen: string;
-  tier: string;
-  reason: string;
-}
-
 export interface EncyclopediaEntry {
   slug: string;
   cat: string;
   title: string;
+  subtitle?: string;
+  image?: string;
+  imageAlt?: string;
   desc: string;
   ttx: [string, string][];
+  parts?: string[];
   facts: string[];
+  keywords?: string[];
   source: string;
   relatedTopic: string;
+}
+
+export interface GlossaryTerm {
+  term: string;
+  category: string;
+  definition: string;
+  abbr?: string;
+  relatedSlug?: string;
 }
 
 export interface ExamHistoryEntry {
@@ -70,27 +75,44 @@ export interface ExamHistoryEntry {
   score: number;
   total: number;
   pct: number;
+  durationSec?: number;
+  avgSecPerQ?: number;
+  sectionTime?: Partial<Record<SectionKey, number>>;
   sections: Partial<Record<SectionKey, { c: number; t: number }>>;
+  topics?: Record<string, { c: number; t: number }>;
 }
 
 export interface AdminMember {
+  login?: string;
   email: string;
   name: string;
   role: 'ADMIN';
+  rank?: string;
+  unit?: string;
+  position?: string;
   addedBy?: string;
 }
 
 export interface ApprovedUserRecord {
+  login?: string;
   email: string;
   name: string;
   unit?: string;
+  rank?: string;
+  position?: string;
   addedBy?: string;
 }
+
+export type AccessRequestType = 'USER' | 'ADMIN';
 
 export interface AccessRequestRecord {
   id: string;
   email: string;
   fullName: string;
+  militaryUnit?: string;
+  militaryRank?: string;
+  position?: string;
+  requestType?: AccessRequestType;
   unit?: string;
   message?: string;
   status: 'pending' | 'approved' | 'rejected';
@@ -131,6 +153,7 @@ export interface AppState {
   audit: AuditEntry[];
   reports: ReportEntry[];
   srs: Record<string, SrsRecord>;
+  soundEnabled?: boolean;
 }
 
 export interface ExamSession {
@@ -142,6 +165,8 @@ export interface ExamSession {
   answers: Record<number, string>;
   flagged: Record<number, boolean>;
   remaining: number;
+  perQuestionRemaining: number;
+  perQuestionLimit: number;
   finished: boolean;
   timeSpent: Record<number, number>;
 }

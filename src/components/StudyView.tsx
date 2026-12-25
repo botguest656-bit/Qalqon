@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { Award, Search, Shuffle, Target, Trophy, Zap } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { localizeText, type FullTranslations } from '../data/i18n';
-import type { LangCode, Question } from '../types/qalqon';
-import { getRankFromXp } from '../utils/qalqonLogic';
+import { RANKS, SECTION_ORDER, SECTIONS } from '../data/seed';
+import type { LangCode, Question, SectionKey } from '../types/qalqon';
+import { shuffleArray } from '../utils/qalqonLogic';
 import { Modal } from './Modal';
 
 type StudyTab = 'flash' | 'bookmarks' | 'mistakes' | 'notes' | 'achievements';
@@ -22,6 +24,18 @@ interface StudyViewProps {
   onSaveNote: (qId: string, text: string) => void;
 }
 
+function getRankInfo(xp: number) {
+  const levelSize = 250;
+  const levelIdx = Math.min(RANKS.length - 1, Math.floor(xp / levelSize));
+  const progressPct = Math.min(100, Math.round(((xp % levelSize) / levelSize) * 100));
+  return {
+    rank: RANKS[levelIdx],
+    level: levelIdx + 1,
+    progressPct,
+    nextXp: (levelIdx + 1) * levelSize,
+  };
+}
+
 export function StudyView({
   t,
   lang,
@@ -38,10 +52,69 @@ export function StudyView({
   onSaveNote,
 }: StudyViewProps) {
   const [tab, setTab] = useState<StudyTab>('flash');
+  const [secFilter, setSecFilter] = useState<'ALL' | SectionKey>('ALL');
+  const [seedTick, setSeedTick] = useState(0);
   const [flashIdx, setFlashIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [listQuery, setListQuery] = useState('');
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
+
+  const deck = useMemo(() => {
+    const pool =
+      secFilter === 'ALL'
+        ? approvedQuestions
+        : approvedQuestions.filter((q) => q.section === secFilter);
+    return seedTick === 0 ? pool : shuffleArray(pool);
+  }, [approvedQuestions, secFilter, seedTick]);
+
+  const currentCard = deck.length > 0 ? deck[flashIdx % deck.length] : null;
+  const deckProgress = deck.length > 0 ? Math.round((((flashIdx % deck.length) + 1) / deck.length) * 100) : 0;
+
+  const handleRate = (days: number) => {
+    if (!currentCard) return;
+    onRateFlash(currentCard.id, days);
+    setFlipped(false);
+    setFlashIdx((i) => i + 1);
+  };
+
+  // Keyboard shortcuts for flashcards: Space to flip, 1/2/3 to rate
+  useEffect(() => {
+    if (tab !== 'flash' || editingNoteId !== null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        return;
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setFlipped((f) => !f);
+      } else if (e.key === '1' && currentCard) {
+        handleRate(1);
+      } else if (e.key === '2' && currentCard) {
+        handleRate(3);
+      } else if (e.key === '3' && currentCard) {
+        handleRate(7);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  const qLower = listQuery.trim().toLowerCase();
+  const bookmarkedList = approvedQuestions
+    .filter((q) => bookmarks.includes(q.id))
+    .filter((q) => !qLower || q.text.toLowerCase().includes(qLower) || q.topic.toLowerCase().includes(qLower));
+  const mistakeList = approvedQuestions
+    .filter((q) => mistakes.includes(q.id))
+    .filter((q) => !qLower || q.text.toLowerCase().includes(qLower) || q.topic.toLowerCase().includes(qLower));
+  const noteEntries = Object.entries(notes).filter(([id, txt]) => {
+    if (!qLower) return true;
+    const q = allQuestions.find((x) => x.id === id);
+    return txt.toLowerCase().includes(qLower) || (q && q.text.toLowerCase().includes(qLower));
+  });
+
+  const rankInfo = getRankInfo(xp);
 
   const studyTabs: { id: StudyTab; label: string }[] = [
     { id: 'flash', label: t.studyFlash },
@@ -51,56 +124,18 @@ export function StudyView({
     { id: 'achievements', label: t.studyAchievements },
   ];
 
-  const currentCard =
-    approvedQuestions.length > 0
-      ? approvedQuestions[flashIdx % approvedQuestions.length]
-      : null;
+  const dayUnit = lang === 'ru' ? 'дн.' : lang === 'en' ? 'days' : 'kun';
 
-  const bookmarkedList = approvedQuestions.filter((q) => bookmarks.includes(q.id));
-  const mistakeList = approvedQuestions.filter((q) => mistakes.includes(q.id));
-  const noteEntries = Object.entries(notes);
-  const rankInfo = getRankFromXp(xp);
-
-  const emptyFlashMsg =
-    lang === 'ru'
-      ? 'Нет утверждённых вопросов для флеш-карт.'
-      : lang === 'en'
-        ? 'No approved questions available for flashcards.'
-        : localizeText('Fleşkartalar uçun tasdiqlangan savollar mavjud emas.', lang);
-
-  const emptyBookmarksMsg =
-    lang === 'ru'
-      ? 'Закладки пока пусты.'
-      : lang === 'en'
-        ? 'No bookmarked questions yet.'
-        : localizeText('Hozirça saqlangan savollar yöq.', lang);
-
-  const emptyMistakesMsg =
-    lang === 'ru'
-      ? 'Отлично! Тетрадь ошибок пуста.'
-      : lang === 'en'
-        ? 'Great job! Your mistakes log is empty.'
-        : localizeText('Ajoyib! Xatolar daftaringiz böş.', lang);
-
-  const emptyNotesMsg =
-    lang === 'ru'
-      ? 'Личных заметок пока нет.'
-      : lang === 'en'
-        ? 'No personal notes yet.'
-        : localizeText('Hozirça şaxsiy eslatmalar yöq.', lang);
-
-  const handleRate = (days: number) => {
-    if (!currentCard) return;
-    onRateFlash(currentCard.id, days);
-    setFlipped(false);
-    setFlashIdx((i) => i + 1);
-  };
-
-  const dayUnit = lang === 'ru' ? 'дн.' : lang === 'en' ? 'days' : localizeText('kun', lang);
+  const badges = [
+    { icon: Zap, label: localizeText('Boshlang‘ich start', lang), unlocked: xp >= 100, color: 'text-sky-300 border-sky-400/35 bg-sky-500/10' },
+    { icon: Target, label: localizeText('Aniq mo‘ljal', lang), unlocked: xp >= 250, color: 'text-emerald-300 border-emerald-400/35 bg-emerald-500/10' },
+    { icon: Award, label: localizeText('3 kunlik seriya', lang), unlocked: streak >= 3, color: 'text-pink-300 border-pink-400/35 bg-pink-500/10' },
+    { icon: Trophy, label: localizeText('Ofitser darajasi', lang), unlocked: xp >= 1250, color: 'text-rose-300 border-rose-400/35 bg-rose-500/10' },
+  ];
 
   return (
     <section className="max-w-[1240px] mx-auto px-5 py-10 pb-16 animate-fade-up">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-7">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
         <div>
           <h2 className="text-2xl md:text-3xl font-bold text-white">{t.studyTitle}</h2>
           <p className="text-sm text-slate-400 mt-1.5 max-w-[640px]">{t.studyDesc}</p>
@@ -111,11 +146,14 @@ export function StudyView({
             <button
               key={st.id}
               type="button"
-              onClick={() => setTab(st.id)}
+              onClick={() => {
+                setTab(st.id);
+                setListQuery('');
+              }}
               className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
                 tab === st.id
-                  ? 'bg-[#D4A843]/18 border-[#E8C56E]/45 text-[#E8C56E]'
-                  : 'border-white/10 bg-[#0F1B2D]/50 text-slate-400 hover:text-slate-100'
+                  ? 'bg-gradient-to-r from-[#F43F5E]/25 via-[#3B82F6]/25 to-[#10B981]/25 border-white/25 text-white'
+                  : 'border-white/10 bg-[#0C1224]/60 text-slate-400 hover:text-slate-100'
               }`}
             >
               {st.label}
@@ -125,74 +163,157 @@ export function StudyView({
       </div>
 
       {/* Flashcards */}
-      {tab === 'flash' &&
-        (currentCard ? (
-          <div className="max-w-[680px] mx-auto">
-            <div className="text-center text-xs text-slate-400 mb-3 font-mono-num">
-              {(flashIdx % approvedQuestions.length) + 1} / {approvedQuestions.length} · {t.studyFlipHint}
-            </div>
-
-            <div className="flash-stage">
+      {tab === 'flash' && (
+        <div className="max-w-[720px] mx-auto">
+          <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <button
                 type="button"
-                onClick={() => setFlipped((f) => !f)}
-                aria-label={t.studyFlipHint}
-                className="w-full text-center cursor-pointer block"
+                onClick={() => {
+                  setSecFilter('ALL');
+                  setFlashIdx(0);
+                  setFlipped(false);
+                }}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                  secFilter === 'ALL'
+                    ? 'border-sky-400/50 bg-sky-500/20 text-sky-200'
+                    : 'border-white/10 text-slate-400 hover:text-white'
+                }`}
               >
-                <div className={`flash-card-inner min-h-[270px] ${flipped ? 'is-flipped' : ''}`}>
-                  <div className="flash-face glass-surface rounded-2xl absolute inset-0 flex flex-col items-center justify-center p-8">
-                    <span className="text-xs font-semibold text-[#60A5FA] mb-3">
-                      {localizeText(currentCard.topic, lang)}
-                    </span>
-                    <h3 className="text-lg sm:text-xl font-bold text-white leading-snug">
-                      {localizeText(currentCard.text, lang)}
-                    </h3>
-                  </div>
+                {t.encAll}
+              </button>
+              {SECTION_ORDER.map((sec) => (
+                <button
+                  key={sec}
+                  type="button"
+                  onClick={() => {
+                    setSecFilter(sec);
+                    setFlashIdx(0);
+                    setFlipped(false);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                    secFilter === sec
+                      ? 'border-white/30 bg-white/10 text-white'
+                      : 'border-white/10 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {t.sections[sec].split(' ')[0]}
+                </button>
+              ))}
+            </div>
 
-                  <div className="flash-face flash-face-back glass-surface rounded-2xl absolute inset-0 flex flex-col items-center justify-center p-8 border border-[#E8C56E]/45">
-                    <span className="text-xs font-semibold text-[#86EFAC] mb-2">
-                      {t.examCorrect}
-                    </span>
-                    <div className="text-xl sm:text-2xl font-bold text-[#E8C56E] mb-3">
-                      {localizeText(currentCard.answer, lang)}
-                    </div>
-                    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                      {localizeText(currentCard.explanation, lang)}
-                    </p>
-                  </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSeedTick((n) => n + 1);
+                setFlashIdx(0);
+                setFlipped(false);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-white/15 bg-[#0C1224]/70 text-slate-200 hover:border-pink-400/55 cursor-pointer"
+            >
+              <Shuffle className="w-3.5 h-3.5 text-pink-300" />
+              <span>{t.studyShuffle}</span>
+            </button>
+          </div>
+
+          {currentCard ? (
+            <>
+              <div className="mb-3">
+                <div className="flex items-center justify-between text-xs text-slate-400 mb-1.5 font-mono-num">
+                  <span>{(flashIdx % deck.length) + 1} / {deck.length}</span>
+                  <span>{t.studyFlipHint}</span>
                 </div>
-              </button>
-            </div>
+                <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#F43F5E] via-[#3B82F6] to-[#10B981] transition-all duration-300"
+                    style={{ width: `${deckProgress}%` }}
+                  />
+                </div>
+              </div>
 
-            <div className="flex items-center justify-center gap-3 mt-5 flex-wrap">
-              <button
-                type="button"
-                onClick={() => handleRate(1)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold border border-red-500/45 bg-red-500/15 text-red-200 hover:bg-red-500/25 cursor-pointer"
-              >
-                {t.studyHard}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleRate(3)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold border border-white/15 bg-[#0F1B2D]/60 text-slate-100 hover:border-[#E8C56E]/55 cursor-pointer"
-              >
-                {t.studyGood}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleRate(7)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold border border-[#65A377]/45 bg-[#4A7C59]/22 text-emerald-200 hover:bg-[#4A7C59]/35 cursor-pointer"
-              >
-                {t.studyEasy}
-              </button>
+              <div className="flash-stage">
+                <button
+                  type="button"
+                  onClick={() => setFlipped((f) => !f)}
+                  aria-label={t.studyFlipHint}
+                  className="w-full text-center cursor-pointer block"
+                >
+                  <div className={`flash-card-inner min-h-[280px] ${flipped ? 'is-flipped' : ''}`}>
+                    <div className="flash-face glass-surface rounded-2xl absolute inset-0 flex flex-col items-center justify-center p-8 border border-white/12">
+                      <span
+                        className="text-xs font-semibold mb-3"
+                        style={{ color: SECTIONS[currentCard.section].color }}
+                      >
+                        {localizeText(currentCard.topic, lang)}
+                      </span>
+                      <h3 className="text-lg sm:text-xl font-bold text-white leading-snug">
+                        {localizeText(currentCard.text, lang)}
+                      </h3>
+                    </div>
+
+                    <div className="flash-face flash-face-back glass-surface aurora-border rounded-2xl absolute inset-0 flex flex-col items-center justify-center p-8">
+                      <span className="text-xs font-semibold text-emerald-300 mb-2">
+                        {t.examCorrect}
+                      </span>
+                      <div className="text-xl sm:text-2xl font-bold aurora-gradient-text mb-3">
+                        {localizeText(currentCard.answer, lang)}
+                      </div>
+                      <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                        {localizeText(currentCard.explanation, lang)}
+                      </p>
+                    </div>
+                  </div>
+                </button>
+              </div>
+
+              <div className="flex items-center justify-center gap-3 mt-5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => handleRate(1)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold border border-rose-500/45 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25 cursor-pointer"
+                >
+                  {t.studyHard}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRate(3)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold border border-sky-400/45 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25 cursor-pointer"
+                >
+                  {t.studyGood}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRate(7)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold border border-emerald-400/45 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 cursor-pointer"
+                >
+                  {t.studyEasy}
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="glass-surface rounded-2xl p-8 text-center text-slate-400">
+              {t.encEmpty}
             </div>
-          </div>
-        ) : (
-          <div className="glass-surface rounded-2xl p-8 text-center text-slate-400">
-            {emptyFlashMsg}
-          </div>
-        ))}
+          )}
+        </div>
+      )}
+
+      {/* Search bar for bookmarks / mistakes / notes */}
+      {(tab === 'bookmarks' || tab === 'mistakes' || tab === 'notes') && (
+        <div className="mb-4 max-w-md">
+          <label className="relative block">
+            <span className="sr-only">{t.encSearch}</span>
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={listQuery}
+              onChange={(e) => setListQuery(e.target.value)}
+              placeholder={t.encSearch}
+              className="w-full pl-10 pr-3.5 py-2 rounded-xl border border-white/15 bg-[#060914]/80 text-xs sm:text-sm text-slate-100 placeholder:text-slate-500"
+            />
+          </label>
+        </div>
+      )}
 
       {/* Bookmarks */}
       {tab === 'bookmarks' &&
@@ -201,13 +322,13 @@ export function StudyView({
             {bookmarkedList.map((q) => (
               <div key={q.id} className="glass-surface rounded-2xl p-5 flex flex-col justify-between">
                 <div>
-                  <span className="text-xs font-semibold text-[#E8C56E]">
+                  <span className="text-xs font-semibold text-sky-300">
                     {localizeText(q.topic, lang)}
                   </span>
                   <h4 className="text-base font-bold text-white mt-1.5 mb-2">
                     {localizeText(q.text, lang)}
                   </h4>
-                  <p className="text-xs sm:text-sm text-[#86EFAC]">
+                  <p className="text-xs sm:text-sm text-emerald-300">
                     <strong>{t.examCorrect}:</strong> {localizeText(q.answer, lang)}
                   </p>
                 </div>
@@ -223,7 +344,7 @@ export function StudyView({
           </div>
         ) : (
           <div className="glass-surface rounded-2xl p-8 text-sm text-slate-400">
-            {emptyBookmarksMsg}
+            Hozircha saqlangan savollar yo‘q.
           </div>
         ))}
 
@@ -235,7 +356,7 @@ export function StudyView({
               <button
                 type="button"
                 onClick={() => onRetryMistakes(mistakeList.slice(0, 50))}
-                className="btn-gold-primary px-4 py-2 rounded-lg text-xs cursor-pointer"
+                className="btn-aurora-primary px-4 py-2 rounded-lg text-xs cursor-pointer"
               >
                 {t.studyRetryAll} ({Math.min(50, mistakeList.length)})
               </button>
@@ -244,15 +365,15 @@ export function StudyView({
               {mistakeList.slice(0, 40).map((q) => (
                 <div
                   key={q.id}
-                  className="glass-surface rounded-2xl p-5 border border-red-500/30"
+                  className="glass-surface rounded-2xl p-5 border border-rose-500/30"
                 >
-                  <span className="text-xs font-semibold text-red-300">
+                  <span className="text-xs font-semibold text-rose-300">
                     {localizeText(q.topic, lang)}
                   </span>
                   <h4 className="text-base font-bold text-white mt-1.5 mb-2">
                     {localizeText(q.text, lang)}
                   </h4>
-                  <p className="text-xs sm:text-sm text-[#86EFAC]">
+                  <p className="text-xs sm:text-sm text-emerald-300">
                     <strong>{t.examCorrect}:</strong> {localizeText(q.answer, lang)}
                   </p>
                   <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
@@ -263,8 +384,8 @@ export function StudyView({
             </div>
           </div>
         ) : (
-          <div className="glass-surface rounded-2xl p-8 text-sm text-[#86EFAC]">
-            {emptyMistakesMsg}
+          <div className="glass-surface rounded-2xl p-8 text-sm text-emerald-300">
+            Ajoyib! Xatolar daftaringiz bo‘sh.
           </div>
         ))}
 
@@ -280,7 +401,7 @@ export function StudyView({
                     <strong className="text-sm font-bold text-white">
                       {q ? localizeText(q.text, lang) : id}
                     </strong>
-                    <p className="text-sm text-[#E8C56E] mt-2 leading-relaxed">{text}</p>
+                    <p className="text-sm text-sky-300 mt-2 leading-relaxed">{text}</p>
                   </div>
                   <button
                     type="button"
@@ -288,7 +409,7 @@ export function StudyView({
                       setEditingNoteId(id);
                       setNoteDraft(text);
                     }}
-                    className="mt-4 w-fit px-3.5 py-1.5 rounded-lg text-xs font-semibold border border-white/15 text-slate-200 hover:border-[#E8C56E]/55 cursor-pointer"
+                    className="mt-4 w-fit px-3.5 py-1.5 rounded-lg text-xs font-semibold border border-white/15 text-slate-200 hover:border-sky-400/55 cursor-pointer"
                   >
                     {t.studyEdit}
                   </button>
@@ -298,37 +419,42 @@ export function StudyView({
           </div>
         ) : (
           <div className="glass-surface rounded-2xl p-8 text-sm text-slate-400">
-            {emptyNotesMsg}
+            Hozircha shaxsiy eslatmalar yo‘q.
           </div>
         ))}
 
-      {/* Achievements & Leaderboard */}
+      {/* Achievements & XP Tier */}
       {tab === 'achievements' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="glass-surface rounded-2xl p-6">
-            <span className="text-xs font-semibold text-[#E8C56E]">{t.studyRankLabel}</span>
+          <div className="glass-surface aurora-border rounded-2xl p-6">
+            <span className="text-xs font-semibold text-sky-300">{t.studyRankLabel}</span>
             <h3 className="text-2xl font-bold text-white mt-2">
               {localizeText(rankInfo.rank, lang)} ({t.studyLevel} {rankInfo.level})
             </h3>
-            <p className="font-mono-num text-sm text-[#E8C56E] mt-1 mb-4">
+            <p className="font-mono-num text-sm text-emerald-300 mt-1 mb-4">
               {xp} XP · {t.studyStreak}: {streak} {dayUnit}
             </p>
             <div className="h-2 rounded-full bg-white/10 overflow-hidden mb-5">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#4A7C59] via-[#60A5FA] to-[#E8C56E] transition-all duration-500"
+                className="h-full rounded-full bg-gradient-to-r from-[#F43F5E] via-[#3B82F6] to-[#10B981] transition-all duration-500"
                 style={{ width: `${rankInfo.progressPct}%` }}
               />
             </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-300">
-              <span className="text-[#86EFAC] font-semibold">
-                ✓ {lang === 'ru' ? 'Первый тест' : lang === 'en' ? 'First test' : localizeText('Birinçi test', lang)}
-              </span>
-              <span className="text-[#60A5FA] font-semibold">
-                ✓ {lang === 'ru' ? 'Точный прицел' : lang === 'en' ? 'Sharp aim' : localizeText('Aniq möljal', lang)}
-              </span>
-              <span className="text-[#E8C56E] font-semibold">
-                ✓ {streak} {dayUnit}
-              </span>
+            <div className="grid grid-cols-2 gap-2.5">
+              {badges.map((b) => {
+                const Icon = b.icon;
+                return (
+                  <div
+                    key={b.label}
+                    className={`rounded-xl p-3 border flex items-center gap-2 text-xs font-semibold ${
+                      b.unlocked ? b.color : 'border-white/10 bg-white/[0.02] text-slate-500 opacity-60'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{b.label}</span>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -337,20 +463,28 @@ export function StudyView({
             <div className="overflow-x-auto">
               <table className="w-full text-sm border-collapse">
                 <thead>
-                  <tr className="border-b border-white/10 text-xs text-[#E8C56E] text-left">
+                  <tr className="border-b border-white/10 text-xs text-sky-300 text-left">
                     <th className="py-2 pr-3">#</th>
-                    <th className="py-2 pr-3">{t.roleUser}</th>
+                    <th className="py-2 pr-3">{t.reqRank}</th>
                     <th className="py-2 text-right">XP</th>
                   </tr>
                 </thead>
                 <tbody className="font-mono-num">
-                  <tr>
-                    <td className="py-2.5 pr-3 text-[#E8C56E] font-bold">1</td>
-                    <td className="py-2.5 pr-3 font-sans font-bold text-white">
-                      {lang === 'ru' ? 'Вы' : lang === 'en' ? 'You' : localizeText('Siz', lang)}
-                    </td>
-                    <td className="py-2.5 text-right text-[#E8C56E] font-bold">{xp}</td>
-                  </tr>
+                  {RANKS.slice(0, 5).map((r, i) => {
+                    const reqXp = i * 250;
+                    const reached = xp >= reqXp;
+                    return (
+                      <tr key={r} className="border-b border-white/[0.05] last:border-b-0">
+                        <td className="py-2.5 pr-3 text-slate-400">{i + 1}</td>
+                        <td className={`py-2.5 pr-3 font-sans font-semibold ${reached ? 'text-white' : 'text-slate-500'}`}>
+                          {localizeText(r, lang)}
+                        </td>
+                        <td className={`py-2.5 text-right font-bold ${reached ? 'text-emerald-300' : 'text-slate-500'}`}>
+                          {reqXp}+ XP
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -368,7 +502,7 @@ export function StudyView({
         <textarea
           value={noteDraft}
           onChange={(e) => setNoteDraft(e.target.value)}
-          className="w-full min-h-[100px] p-3 rounded-xl border border-white/15 bg-[#070B14]/75 text-sm text-slate-100 resize-y"
+          className="w-full min-h-[100px] p-3 rounded-xl border border-white/15 bg-[#060914]/80 text-sm text-slate-100 resize-y"
         />
         <div className="flex justify-end gap-2 mt-4">
           <button
@@ -384,7 +518,7 @@ export function StudyView({
               if (editingNoteId) onSaveNote(editingNoteId, noteDraft.trim());
               setEditingNoteId(null);
             }}
-            className="btn-gold-primary px-4 py-2 rounded-lg text-xs cursor-pointer"
+            className="btn-aurora-primary px-4 py-2 rounded-lg text-xs cursor-pointer"
           >
             {t.studySave}
           </button>

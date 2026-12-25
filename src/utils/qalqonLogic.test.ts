@@ -1,116 +1,159 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import { getCanonical10kQuestions, SECTION_COUNTS_10K } from '../data/questionBank.ts';
-import { ALL_TOPICS, createInitialState } from '../data/seed.ts';
+import { describe, it } from 'node:test';
+import { QUESTION_BANK, BANK_COUNTS } from '../data/questionBank';
+import { ALL_24_SUBJECTS } from '../data/subjects';
+import { ENC_ENTRIES, MILITARY_GLOSSARY } from '../data/seed';
+import { toNewUzbekAlphabet, TRANSLATIONS } from '../data/i18n';
 import {
-  buildNumberedTicket100,
+  buildNumberedTicket50,
+  buildShuffledExam100,
+  canAddAdmin,
   computeDashboardStats,
-  computeExamResults,
-  formatTime,
-  matchVoiceAnswer,
-} from './qalqonLogic.ts';
+  isOfficerRank,
+  resolveActualRole,
+} from './qalqonLogic';
 
-test('Exactly 24 subjects exist (19 combat + Qurol-yarogʼ TTX + Spiritual + Logic + Math + Physics)', () => {
-  assert.equal(ALL_TOPICS.length, 24);
-  const combat = ALL_TOPICS.filter((t) => t.section === 'COMBAT');
-  assert.equal(combat.length, 20);
-  assert.ok(combat.some((t) => t.id === 'Qurol-yarogʼ TTX'));
-  assert.equal(ALL_TOPICS.filter((t) => t.section === 'SPIRITUAL').length, 1);
-  assert.equal(ALL_TOPICS.filter((t) => t.section === 'LOGIC').length, 1);
-  assert.equal(ALL_TOPICS.filter((t) => t.section === 'MATH').length, 1);
-  assert.equal(ALL_TOPICS.filter((t) => t.section === 'PHYSICS').length, 1);
-});
+describe('QALQON 5,000 Unique Bank & 100×50 Ticket Suite', () => {
+  it('contains exact 5,000 questions across all 5 sections and 24 subjects with ZERO duplicates', () => {
+    assert.equal(QUESTION_BANK.length, 5000);
+    assert.equal(BANK_COUNTS.COMBAT, 2000);
+    assert.equal(BANK_COUNTS.SPIRITUAL, 1000);
+    assert.equal(BANK_COUNTS.LOGIC, 1000);
+    assert.equal(BANK_COUNTS.MATH, 500);
+    assert.equal(BANK_COUNTS.PHYSICS, 500);
+    assert.equal(ALL_24_SUBJECTS.length, 24);
 
-test('Canonical question bank has EXACTLY 10,000 strictly unique single-fact approved questions', () => {
-  const bank = getCanonical10kQuestions();
-  assert.equal(bank.length, 10000);
-
-  const uniqueTexts = new Set(bank.map((q) => q.text));
-  assert.equal(uniqueTexts.size, 10000, 'Every question text must be strictly unique');
-
-  const uniqueIds = new Set(bank.map((q) => q.id));
-  assert.equal(uniqueIds.size, 10000, 'Every question ID must be unique');
-
-  assert.equal(bank.filter((q) => q.section === 'COMBAT').length, SECTION_COUNTS_10K.COMBAT);
-  assert.equal(bank.filter((q) => q.section === 'SPIRITUAL').length, SECTION_COUNTS_10K.SPIRITUAL);
-  assert.equal(bank.filter((q) => q.section === 'LOGIC').length, SECTION_COUNTS_10K.LOGIC);
-  assert.equal(bank.filter((q) => q.section === 'MATH').length, SECTION_COUNTS_10K.MATH);
-  assert.equal(bank.filter((q) => q.section === 'PHYSICS').length, SECTION_COUNTS_10K.PHYSICS);
-
-  // Verify every question has 4 options and answer is included in options
-  for (const q of bank) {
-    assert.equal(q.options.length, 4);
-    assert.ok(q.options.includes(q.answer), `Answer missing from options for ${q.id}`);
-  }
-});
-
-test('100 tickets × 100 questions cover all 10,000 items with ZERO overlap', () => {
-  const bank = getCanonical10kQuestions();
-  const seen = new Set<string>();
-  for (let t = 1; t <= 100; t++) {
-    const ticket = buildNumberedTicket100(bank, t, 'full100', 1);
-    assert.equal(ticket.length, 100);
-    // Strict proportions per ticket
-    assert.equal(ticket.filter((q) => q.section === 'COMBAT').length, 40);
-    assert.equal(ticket.filter((q) => q.section === 'SPIRITUAL').length, 20);
-    assert.equal(ticket.filter((q) => q.section === 'LOGIC').length, 20);
-    assert.equal(ticket.filter((q) => q.section === 'MATH').length, 10);
-    assert.equal(ticket.filter((q) => q.section === 'PHYSICS').length, 10);
-
-    for (const q of ticket) {
-      assert.ok(!seen.has(q.id), `Duplicate question ${q.id} found in ticket ${t}`);
-      seen.add(q.id);
+    const norm = (s: string) =>
+      s
+        .toLowerCase()
+        .replace(/ç/g, 'ch')
+        .replace(/ş/g, 'sh')
+        .replace(/ö/g, 'o')
+        .replace(/ğ/g, 'g')
+        .replace(/[^a-z0-9\u0400-\u04ff]/g, '');
+    const seen = new Set<string>();
+    const topics = new Set<string>();
+    for (const q of QUESTION_BANK) {
+      const k = norm(q.text);
+      assert.ok(!seen.has(k), `Duplicate detected: ${q.id} -> ${q.text}`);
+      seen.add(k);
+      topics.add(q.topic);
+      assert.ok(q.options.includes(q.answer), `Answer missing from options on ${q.id}`);
+      assert.equal(q.options.length, 4, `Expected 4 options on ${q.id}`);
     }
-  }
-  assert.equal(seen.size, 10000);
-});
-
-test('Ticket splitting works cleanly for 2×50 and 4×25 modes', () => {
-  const bank = getCanonical10kQuestions();
-  const full = buildNumberedTicket100(bank, 5, 'full100', 1);
-  const p50_1 = buildNumberedTicket100(bank, 5, 'split50', 1);
-  const p50_2 = buildNumberedTicket100(bank, 5, 'split50', 2);
-  assert.equal(p50_1.length, 50);
-  assert.equal(p50_2.length, 50);
-  assert.deepEqual([...p50_1, ...p50_2].map((q) => q.id), full.map((q) => q.id));
-
-  const q25Parts = [1, 2, 3, 4].map((p) => buildNumberedTicket100(bank, 5, 'split25', p));
-  assert.ok(q25Parts.every((arr) => arr.length === 25));
-  assert.deepEqual(q25Parts.flat().map((q) => q.id), full.map((q) => q.id));
-});
-
-test('Default admin list starts strictly empty', () => {
-  const state = createInitialState();
-  assert.equal(state.admins.length, 0);
-});
-
-test('Dashboard stats build trendData and barData for Recharts', () => {
-  const state = createInitialState();
-  const stats = computeDashboardStats(state.history);
-  assert.equal(stats.trendData.length, state.history.length);
-  assert.equal(stats.barData.length, 5);
-  assert.ok(stats.avgPct > 0);
-});
-
-test('Voice matcher recognizes letters, numbers, and option text', () => {
-  const opts = ['5,45 mm', '7,62 mm', '9 mm', '12,7 mm'];
-  assert.equal(matchVoiceAnswer('A', opts), '5,45 mm');
-  assert.equal(matchVoiceAnswer('ikki', opts), '7,62 mm');
-  assert.equal(matchVoiceAnswer('9 mm', opts), '9 mm');
-  assert.equal(matchVoiceAnswer('unknown phrase', opts), null);
-});
-
-test('computeExamResults and formatTime behave accurately', () => {
-  const bank = getCanonical10kQuestions();
-  const sample = bank.slice(0, 4);
-  const res = computeExamResults(sample, {
-    0: sample[0].answer,
-    1: sample[1].answer,
-    2: sample[2].answer,
-    3: 'wrong',
+    assert.equal(topics.size, 24);
   });
-  assert.equal(res.correct, 3);
-  assert.equal(res.pct, 75);
-  assert.equal(res.passed, true);
-  assert.equal(formatTime(65), '01:05');
+
+  it('partitions ALL 5,000 questions into 100 sequential 50-question tickets with zero overlap', () => {
+    const usedIds = new Set<string>();
+    for (let t = 1; t <= 100; t++) {
+      const ticket = buildNumberedTicket50(QUESTION_BANK, t, 'full50', 1);
+      assert.equal(ticket.length, 50, `Ticket #${t} must have 50 questions`);
+      for (const q of ticket) {
+        assert.ok(!usedIds.has(q.id), `Question ${q.id} reused across tickets`);
+        usedIds.add(q.id);
+      }
+      // Verify sequential section ordering inside every ticket
+      const sectionWeights: Record<string, number> = { COMBAT: 0, SPIRITUAL: 1, LOGIC: 2, MATH: 3, PHYSICS: 4 };
+      for (let i = 1; i < ticket.length; i++) {
+        assert.ok(
+          sectionWeights[ticket[i].section] >= sectionWeights[ticket[i - 1].section],
+          `Ticket #${t} is not sequentially ordered by section`,
+        );
+      }
+    }
+    assert.equal(usedIds.size, 5000);
+  });
+
+  it('splits a 50-question ticket cleanly into two 25-question halves', () => {
+    const full = buildNumberedTicket50(QUESTION_BANK, 12, 'full50', 1);
+    const p1 = buildNumberedTicket50(QUESTION_BANK, 12, 'split25', 1);
+    const p2 = buildNumberedTicket50(QUESTION_BANK, 12, 'split25', 2);
+    assert.equal(p1.length, 25);
+    assert.equal(p2.length, 25);
+    assert.deepEqual([...p1, ...p2].map((q) => q.id), full.map((q) => q.id));
+  });
+
+  it('builds a randomly shuffled 100-question exam with unique items and intact answers', () => {
+    const exam = buildShuffledExam100(QUESTION_BANK);
+    assert.equal(exam.length, 100);
+    const ids = new Set(exam.map((q) => q.id));
+    assert.equal(ids.size, 100);
+    for (const q of exam) {
+      assert.ok(q.options.includes(q.answer));
+    }
+  });
+
+  it('enforces max 2 Admins and strictly junior officer (Leytenant+) rank eligibility', () => {
+    assert.equal(canAddAdmin([]), true);
+    assert.equal(canAddAdmin([{ email: 'a@b.c', name: 'A', role: 'ADMIN' }]), true);
+    assert.equal(
+      canAddAdmin([
+        { email: 'a@b.c', name: 'A', role: 'ADMIN' },
+        { email: 'd@e.f', name: 'D', role: 'ADMIN' },
+      ]),
+      false,
+    );
+
+    assert.equal(isOfficerRank('Oddiy askar'), false);
+    assert.equal(isOfficerRank('Katta serjant'), false);
+    assert.equal(isOfficerRank('Leytenant'), true);
+    assert.equal(isOfficerRank('Kapitan'), true);
+    assert.equal(isOfficerRank('General-mayor'), true);
+
+    assert.equal(resolveActualRole('botguest656@gmail.com', []), 'OWNER');
+    assert.equal(resolveActualRole('other@example.com', []), 'GUEST');
+  });
+
+  it('computes 24-subject radarData, latestExam, and time-distribution cleanly for DashboardView', () => {
+    const stats = computeDashboardStats([
+      {
+        date: '2026-12-25T10:00:00Z',
+        mode: 'Imtihon 100',
+        score: 80,
+        total: 100,
+        pct: 80,
+        durationSec: 2000,
+        avgSecPerQ: 20,
+        sectionTime: { COMBAT: 800, SPIRITUAL: 400, LOGIC: 420, MATH: 180, PHYSICS: 200 },
+        sections: {
+          COMBAT: { c: 34, t: 40 },
+          SPIRITUAL: { c: 16, t: 20 },
+          LOGIC: { c: 15, t: 20 },
+          MATH: { c: 8, t: 10 },
+          PHYSICS: { c: 7, t: 10 },
+        },
+        topics: { 'Qurol-yarogʼ TTX': { c: 9, t: 10 } },
+      },
+    ]);
+    assert.equal(stats.radarData.length, 24);
+    const ttx = stats.radarData.find((d) => d.fullName === 'Qurol-yarogʼ TTX');
+    assert.equal(ttx?.score, 90);
+    assert.equal(stats.avgPct, 80);
+    assert.equal(stats.latestExam?.score, 80);
+    assert.equal(stats.totalDurationSec, 2000);
+    assert.equal(stats.avgSecPerQ, 20);
+    assert.equal(stats.fastestSection?.key, 'MATH');
+    assert.equal(stats.slowestSection?.key, 'LOGIC');
+  });
+
+  it('ships rich 3D Encyclopedia entries with 100% unique subject-matched renders and 60+ glossary terms', () => {
+    assert.ok(ENC_ENTRIES.length >= 10);
+    const imgs = new Set(ENC_ENTRIES.map((e) => e.image).filter(Boolean));
+    assert.equal(imgs.size, ENC_ENTRIES.length, 'Every Encyclopedia entry must use its own unique 3D render');
+    assert.ok(MILITARY_GLOSSARY.length >= 60);
+  });
+
+  it('converts Uzbek Latin UI text to the new alphabet (ō, ğ, ş, ç) while protecting logins and emails', () => {
+    assert.equal(
+      toNewUzbekAlphabet('Bosh sahifa · O‘quv vositalari · To‘g‘ri · Chiqish'),
+      'Boş sahifa · Ōquv vositalari · Tōğri · Çiqiş',
+    );
+    assert.equal(
+      toNewUzbekAlphabet('nullname385 admin0127 botguest656@gmail.com'),
+      'nullname385 admin0127 botguest656@gmail.com',
+    );
+    assert.ok(TRANSLATIONS['uz-latn'].navHome.includes('ş'));
+    assert.ok(TRANSLATIONS['uz-latn'].navStudy.includes('Ō'));
+  });
 });

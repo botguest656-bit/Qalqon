@@ -3,25 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import {
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut,
-  type User,
-} from 'firebase/auth';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-} from 'firebase/firestore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminView } from './components/AdminView';
 import { ConfettiCanvas } from './components/ConfettiCanvas';
@@ -36,26 +17,16 @@ import { TicketsView } from './components/TicketsView';
 import { Toast } from './components/Toast';
 import { TopicsView } from './components/TopicsView';
 import { TsLogo } from './components/TsLogo';
-import { TRANSLATIONS } from './data/i18n';
-import { getCanonical10kQuestions } from './data/questionBank';
+import { localizeText, TRANSLATIONS } from './data/i18n';
+import { QUESTION_BANK } from './data/questionBank';
 import {
+  MAX_ADMINS,
+  OWNER_EMAIL,
   PENDING_REVIEW_QUESTIONS,
   SECTION_ORDER,
   STORAGE_KEY,
   createInitialState,
 } from './data/seed';
-import {
-  OWNER_EMAIL,
-  OperationType,
-  auth,
-  db,
-  facebookProvider,
-  googleProvider,
-  handleFirestoreError,
-  microsoftProvider,
-  testConnection,
-  toEmailKey,
-} from './firebase/config';
 import type {
   AccessRequestRecord,
   AdminMember,
@@ -73,17 +44,30 @@ import type {
   UserRole,
 } from './types/qalqon';
 import {
-  buildNumberedTicket100,
+  buildCsvExport,
+  buildNumberedTicket50,
+  buildShuffledExam100,
+  buildWeakAreaQuiz,
+  calculateExamScore,
   canAddAdmin,
-  computeExamResults,
-  formatAuditTimestamp,
-  generateReconciliationCsv,
-  getApprovedQuestions,
-  getPendingQuestions,
-  getSplitDurationMinutes,
-  loadPersistedState,
-  persistState,
+  isOfficerRank,
+  playTimerBeep,
+  shuffleArray,
 } from './utils/qalqonLogic';
+
+const PER_QUESTION_LIMIT_SEC = 45;
+const PASS_THRESHOLD_PCT = 70;
+
+interface AuthAccount {
+  login: string;
+  email: string;
+  role: 'OWNER' | 'ADMIN' | 'USER';
+  fullName: string;
+  rank: string;
+  unit: string;
+  position: string;
+  addedBy?: string;
+}
 
 function downloadFile(filename: string, content: string, mime: string) {
   const blob = new Blob([content], { type: mime });
@@ -95,48 +79,65 @@ function downloadFile(filename: string, content: string, mime: string) {
   URL.revokeObjectURL(url);
 }
 
+function formatAuditTimestamp(date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
+    date.getHours()
+  )}:${pad(date.getMinutes())}`;
+}
+
+function loadPersistedState(): AppState {
+  const base = createInitialState();
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw) as Partial<AppState>;
+    return {
+      ...base,
+      ...parsed,
+      soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
+      bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : base.bookmarks,
+      mistakes: Array.isArray(parsed.mistakes) ? parsed.mistakes : base.mistakes,
+      history: Array.isArray(parsed.history) ? parsed.history : base.history,
+      customQuestions: Array.isArray(parsed.customQuestions)
+        ? parsed.customQuestions
+        : base.customQuestions,
+      moderatedOverrides:
+        parsed.moderatedOverrides && typeof parsed.moderatedOverrides === 'object'
+          ? parsed.moderatedOverrides
+          : base.moderatedOverrides,
+      notes: parsed.notes && typeof parsed.notes === 'object' ? parsed.notes : base.notes,
+      srs: parsed.srs && typeof parsed.srs === 'object' ? parsed.srs : base.srs,
+      audit: Array.isArray(parsed.audit) ? parsed.audit : base.audit,
+      reports: Array.isArray(parsed.reports) ? parsed.reports : base.reports,
+    };
+  } catch {
+    return base;
+  }
+}
+
+function persistState(state: AppState): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 const EMPTY_SESSION: ExamSession = {
   active: false,
   items: [],
-  title: 'Demo imtihon (10 savol)',
+  title: 'Rasmiy imtihon (100 savol)',
   instant: true,
   idx: 0,
   answers: {},
   flagged: {},
-  remaining: 600,
+  remaining: 100 * PER_QUESTION_LIMIT_SEC,
+  perQuestionRemaining: PER_QUESTION_LIMIT_SEC,
+  perQuestionLimit: PER_QUESTION_LIMIT_SEC,
   finished: false,
   timeSpent: {},
 };
-
-function sanitizeForProviderError(err: unknown, providerName: string, lang: LangCode): string {
-  const msg = err instanceof Error ? err.message : String(err);
-  if (msg.includes('popup-closed-by-user') || msg.includes('cancelled-popup-request')) {
-    return lang === 'ru'
-      ? 'Окно входа было закрыто.'
-      : lang === 'en'
-        ? 'Sign-in window was closed.'
-        : 'Kiriş oynasi yopildi.';
-  }
-  if (
-    msg.includes('operation-not-allowed') ||
-    msg.includes('configuration-not-found') ||
-    msg.includes('unsupported-first-factor')
-  ) {
-    return lang === 'ru'
-      ? `Провайдер ${providerName} ещё не включён в консоли Firebase Authentication. Владелец может активировать его в настройках проекта.`
-      : lang === 'en'
-        ? `${providerName} sign-in is not yet enabled in Firebase Console Authentication. The owner can enable it there.`
-        : `${providerName} orqali kiriş Firebase Console Authentication bölimida hali yoqilmagan. Hozirça Google orqali kiring yoki Ega uni yoqib qöyishi kerak.`;
-  }
-  if (msg.includes('popup-blocked')) {
-    return lang === 'ru'
-      ? 'Браузер заблокировал всплывающее окно. Разрешите всплывающие окна.'
-      : lang === 'en'
-        ? 'Browser blocked the sign-in popup. Please allow popups.'
-        : 'Brauzer kiriş oynasini blokladi. Qalqib çiquvçi oynalarga ruxsat bering.';
-  }
-  return `${providerName}: ${msg}`;
-}
 
 export default function App() {
   const [state, setState] = useState<AppState>(() => loadPersistedState());
@@ -145,25 +146,24 @@ export default function App() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [confettiTrigger, setConfettiTrigger] = useState(0);
 
-  // Firebase Auth & RBAC state
-  const [fbUser, setFbUser] = useState<User | null>(null);
+  // Server-side scrypt Login/Password auth state (Bearer token strictly in React memory!)
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [authUser, setAuthUser] = useState<AuthAccount | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [ownerLoginHint, setOwnerLoginHint] = useState('nullname385');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [accessChecked, setAccessChecked] = useState(false);
-  const [isRemoteAdmin, setIsRemoteAdmin] = useState(false);
-  const [isRemoteApproved, setIsRemoteApproved] = useState(false);
 
-  // Firestore-backed collections
+  // Roster & request state synced from server API
   const [remoteAdmins, setRemoteAdmins] = useState<AdminMember[]>([]);
   const [approvedUsers, setApprovedUsers] = useState<ApprovedUserRecord[]>([]);
   const [accessRequests, setAccessRequests] = useState<AccessRequestRecord[]>([]);
-  const [remoteAudit, setRemoteAudit] = useState<AuditEntry[]>([]);
-  const [remoteReports, setRemoteReports] = useState<ReportEntry[]>([]);
 
   const toastTimerRef = useRef<number | null>(null);
   const questionStartRef = useRef<number>(Date.now());
-  const saveProgressTimerRef = useRef<number | null>(null);
+  const soundEnabledRef = useRef<boolean>(state.soundEnabled ?? true);
+  soundEnabledRef.current = state.soundEnabled ?? true;
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -172,13 +172,10 @@ export default function App() {
     }
     toastTimerRef.current = window.setTimeout(() => {
       setToastMsg(null);
-    }, 3000);
+    }, 3200);
   }, []);
 
-  // Memoize the 10,000 canonical atomic questions in memory (never stored in localStorage/Firestore)
-  const canonical10k = useMemo(() => getCanonical10kQuestions(), []);
-
-  // Combined question pool merging 10k canonical + pending review (with overrides) + custom questions
+  // Combined question pool merging 5,000 unique bank + pending review (with overrides) + custom questions
   const allQuestions = useMemo<Question[]>(() => {
     const pendingWithOverrides = PENDING_REVIEW_QUESTIONS.map((q) => ({
       ...q,
@@ -188,303 +185,229 @@ export default function App() {
       ...q,
       status: state.moderatedOverrides[q.id] ?? q.status,
     }));
-    return [...customWithOverrides, ...pendingWithOverrides, ...canonical10k];
-  }, [canonical10k, state.customQuestions, state.moderatedOverrides]);
+    return [...customWithOverrides, ...pendingWithOverrides, ...QUESTION_BANK];
+  }, [state.customQuestions, state.moderatedOverrides]);
 
-  const approved = useMemo(() => getApprovedQuestions(allQuestions), [allQuestions]);
-  const pending = useMemo(() => getPendingQuestions(allQuestions), [allQuestions]);
+  const approved = useMemo(
+    () => allQuestions.filter((q) => q.status === 'approved'),
+    [allQuestions]
+  );
+  const pending = useMemo(
+    () => allQuestions.filter((q) => q.status === 'pending'),
+    [allQuestions]
+  );
   const t = TRANSLATIONS[state.lang] ?? TRANSLATIONS['uz-latn'];
 
-  // Persist lightweight deltas to localStorage
+  // Persist study progress & preferences to localStorage (NEVER auth tokens!)
   useEffect(() => {
     persistState(state);
   }, [state]);
 
-  // Initial Firestore connectivity probe
+  // Initial server auth status check (no Firebase Console Email/Password dependency)
   useEffect(() => {
-    void testConnection();
+    let active = true;
+    const loadStatus = async () => {
+      try {
+        const res = await fetch('/api/auth/status');
+        if (res.ok) {
+          const data = (await res.json()) as {
+            needsSetup?: boolean;
+            ownerLoginHint?: string;
+            adminLoginHint?: string;
+          };
+          if (active) {
+            setNeedsSetup(Boolean(data.needsSetup));
+            if (data.ownerLoginHint) setOwnerLoginHint(data.ownerLoginHint);
+          }
+        }
+      } catch {
+        if (active) {
+          setAuthError('Server autentifikatsiya xizmati bilan aloqa o‘rnatilmadi.');
+        }
+      } finally {
+        if (active) setAuthReady(true);
+      }
+    };
+    void loadStatus();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  // Strict real owner check (must have verified email === botguest656@gmail.com)
-  const isRealOwner = useMemo(() => {
-    if (!fbUser?.email || !fbUser.emailVerified) return false;
-    return fbUser.email.trim().toLowerCase() === OWNER_EMAIL;
-  }, [fbUser]);
-
-  const isAuthorized = isRealOwner || isRemoteAdmin || isRemoteApproved;
+  const isRealOwner = authUser?.role === 'OWNER';
+  const isRemoteAdmin = authUser?.role === 'ADMIN';
+  const isAuthorized = Boolean(authUser);
 
   // Resolve effective role: only real Owner can preview ADMIN/USER roles
   const effectiveRole: UserRole = useMemo(() => {
+    if (!authUser) return 'GUEST';
     if (isRealOwner) {
       if (state.previewRole === 'ADMIN' || state.previewRole === 'USER') {
         return state.previewRole;
       }
       return 'OWNER';
     }
-    if (isRemoteAdmin) return 'ADMIN';
-    if (isRemoteApproved) return 'USER';
-    return 'GUEST';
-  }, [isRealOwner, isRemoteAdmin, isRemoteApproved, state.previewRole]);
+    return authUser.role;
+  }, [authUser, isRealOwner, state.previewRole]);
 
-  // Firebase Auth listener + RBAC lookup
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (user) => {
-      setFbUser(user);
-      setAuthError(null);
-      setAccessChecked(false);
-      setIsRemoteAdmin(false);
-      setIsRemoteApproved(false);
-
-      if (!user) {
-        setAuthReady(true);
-        setAccessChecked(true);
-        return;
-      }
-
-      const emailLower = user.email?.trim().toLowerCase() ?? '';
-      const ownerMatch = user.emailVerified && emailLower === OWNER_EMAIL;
-
-      try {
-        if (!ownerMatch && user.emailVerified && emailLower) {
-          const key = toEmailKey(emailLower);
-          const [admSnap, usrSnap] = await Promise.all([
-            getDoc(doc(db, 'admins', key)).catch(() => null),
-            getDoc(doc(db, 'approvedUsers', key)).catch(() => null),
-          ]);
-          if (admSnap?.exists()) setIsRemoteAdmin(true);
-          if (usrSnap?.exists()) setIsRemoteApproved(true);
-        }
-
-        // Load user progress from Firestore if present
-        const profileSnap = await getDoc(doc(db, 'users', user.uid)).catch(() => null);
-        if (profileSnap?.exists()) {
-          const data = profileSnap.data();
-          setState((prev) => ({
-            ...prev,
-            xp: typeof data.xp === 'number' ? data.xp : prev.xp,
-            streak: typeof data.streak === 'number' ? data.streak : prev.streak,
-            bookmarks: Array.isArray(data.bookmarks) ? data.bookmarks : prev.bookmarks,
-            mistakes: Array.isArray(data.mistakes) ? data.mistakes : prev.mistakes,
-            history: Array.isArray(data.history) ? data.history : prev.history,
-            notes: data.notes && typeof data.notes === 'object' ? data.notes : prev.notes,
-            srs: data.srs && typeof data.srs === 'object' ? data.srs : prev.srs,
-          }));
-        }
-      } catch (err) {
-        console.error('RBAC check failed:', err);
-      } finally {
-        setAuthReady(true);
-        setAccessChecked(true);
-      }
-    });
-    return () => unsub();
+  const refreshRoster = useCallback(async (token: string | null) => {
+    if (!token) return;
+    try {
+      const res = await fetch('/api/auth/roster', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        admins?: AuthAccount[];
+        users?: AuthAccount[];
+        requests?: AccessRequestRecord[];
+      };
+      setRemoteAdmins(
+        (data.admins ?? []).map((a) => ({
+          login: a.login,
+          email: a.email,
+          name: a.fullName || a.login,
+          role: 'ADMIN',
+          rank: a.rank,
+          unit: a.unit,
+          position: a.position,
+          addedBy: a.addedBy ?? OWNER_EMAIL,
+        }))
+      );
+      setApprovedUsers(
+        (data.users ?? []).map((u) => ({
+          login: u.login,
+          email: u.email,
+          name: u.fullName || u.login,
+          rank: u.rank,
+          unit: u.unit,
+          position: u.position,
+          addedBy: u.addedBy ?? OWNER_EMAIL,
+        }))
+      );
+      setAccessRequests(data.requests ?? []);
+    } catch {
+      // Ignore transient roster errors
+    }
   }, []);
 
-  // Load Owner/Admin collections after authorization
-  const refreshAdminCollections = useCallback(async () => {
-    if (!fbUser || !isAuthorized) return;
-
-    try {
-      // Custom questions (readable by all approved users)
-      const qSnap = await getDocs(query(collection(db, 'customQuestions'), limit(100)));
-      const loadedCustom: Question[] = qSnap.docs.map((d) => {
-        const data = d.data();
-        return {
-          id: d.id,
-          text: String(data.text ?? ''),
-          type: 'single',
-          options: Array.isArray(data.options) ? data.options.map(String) : [],
-          answer: String(data.answer ?? ''),
-          aliases: [],
-          rejected: [],
-          topic: String(data.topic ?? ''),
-          section: (data.section as SectionKey) ?? 'COMBAT',
-          difficulty: 2,
-          status: (data.status as QuestionStatus) ?? 'pending',
-          confidence: 0.9,
-          explanation: String(data.explanation ?? ''),
-          source: String(data.source ?? 'Firestore'),
-        };
-      });
-      if (loadedCustom.length > 0) {
-        setState((prev) => ({ ...prev, customQuestions: loadedCustom }));
-      }
-    } catch {
-      // Ignore if rules block before verification
-    }
-
-    if (isRealOwner || isRemoteAdmin) {
-      try {
-        const [auditSnap, repSnap] = await Promise.all([
-          getDocs(query(collection(db, 'auditLogs'), orderBy('createdAt', 'desc'), limit(40))),
-          getDocs(query(collection(db, 'errorReports'), orderBy('createdAt', 'desc'), limit(40))),
-        ]);
-        setRemoteAudit(
-          auditSnap.docs.map((d) => {
-            const x = d.data();
-            const tsVal = x.createdAt?.toDate ? x.createdAt.toDate() : new Date();
-            return {
-              ts: formatAuditTimestamp(tsVal),
-              actor: String(x.actor ?? 'Admin'),
-              action: String(x.action ?? ''),
-              detail: String(x.detail ?? ''),
-            };
-          })
-        );
-        setRemoteReports(
-          repSnap.docs.map((d) => {
-            const x = d.data();
-            return {
-              id: d.id,
-              qId: String(x.qId ?? ''),
-              reason: String(x.reason ?? ''),
-              status: String(x.status ?? 'Yangi'),
-            };
-          })
-        );
-      } catch (err) {
-        console.error('Admin logs read error:', err);
-      }
-    }
-
-    if (isRealOwner) {
-      try {
-        const [admSnap, usrSnap, reqSnap] = await Promise.all([
-          getDocs(query(collection(db, 'admins'), limit(50))),
-          getDocs(query(collection(db, 'approvedUsers'), limit(200))),
-          getDocs(query(collection(db, 'accessRequests'), orderBy('createdAt', 'desc'), limit(100))),
-        ]);
-        setRemoteAdmins(
-          admSnap.docs.map((d) => {
-            const x = d.data();
-            return {
-              email: String(x.email ?? ''),
-              name: String(x.name ?? 'Admin'),
-              role: 'ADMIN',
-              addedBy: String(x.addedBy ?? OWNER_EMAIL),
-            };
-          })
-        );
-        setApprovedUsers(
-          usrSnap.docs.map((d) => {
-            const x = d.data();
-            return {
-              email: String(x.email ?? ''),
-              name: String(x.name ?? ''),
-              unit: x.unit ? String(x.unit) : undefined,
-              addedBy: String(x.addedBy ?? OWNER_EMAIL),
-            };
-          })
-        );
-        setAccessRequests(
-          reqSnap.docs.map((d) => {
-            const x = d.data();
-            const tsVal = x.createdAt?.toDate ? x.createdAt.toDate() : undefined;
-            return {
-              id: d.id,
-              email: String(x.email ?? ''),
-              fullName: String(x.fullName ?? ''),
-              unit: x.unit ? String(x.unit) : undefined,
-              message: x.message ? String(x.message) : undefined,
-              status: (x.status as 'pending' | 'approved' | 'rejected') ?? 'pending',
-              createdAt: tsVal ? formatAuditTimestamp(tsVal) : undefined,
-            };
-          })
-        );
-      } catch (err) {
-        console.error('Owner collections read error:', err);
-      }
-    }
-  }, [fbUser, isAuthorized, isRealOwner, isRemoteAdmin]);
-
   useEffect(() => {
-    if (authReady && accessChecked && isAuthorized) {
-      void refreshAdminCollections();
+    if (authToken && (isRealOwner || isRemoteAdmin)) {
+      void refreshRoster(authToken);
     }
-  }, [authReady, accessChecked, isAuthorized, refreshAdminCollections]);
-
-  // Debounced save of user progress to Firestore users/{uid}
-  useEffect(() => {
-    if (!fbUser || !isAuthorized) return;
-    if (saveProgressTimerRef.current !== null) {
-      window.clearTimeout(saveProgressTimerRef.current);
-    }
-    saveProgressTimerRef.current = window.setTimeout(async () => {
-      try {
-        const ref = doc(db, 'users', fbUser.uid);
-        const existingSnap = await getDoc(ref).catch(() => null);
-        const payload = {
-          uid: fbUser.uid,
-          email: fbUser.email ?? 'unknown@user',
-          displayName: fbUser.displayName || fbUser.email?.split('@')[0] || 'Xizmatçi',
-          xp: Math.floor(state.xp),
-          streak: Math.floor(state.streak),
-          bookmarks: state.bookmarks.slice(0, 400),
-          mistakes: state.mistakes.slice(0, 800),
-          history: state.history.slice(0, 60),
-          notes: state.notes,
-          srs: state.srs,
-          updatedAt: serverTimestamp(),
-        };
-        if (existingSnap?.exists()) {
-          const { uid: _u, email: _e, ...updateFields } = payload;
-          await updateDoc(ref, updateFields);
-        } else {
-          await setDoc(ref, payload);
-        }
-      } catch (err) {
-        console.error('Progress sync warning:', err);
-      }
-    }, 1800);
-    return () => {
-      if (saveProgressTimerRef.current !== null) {
-        window.clearTimeout(saveProgressTimerRef.current);
-      }
-    };
-  }, [fbUser, isAuthorized, state.xp, state.streak, state.bookmarks, state.mistakes, state.history, state.notes, state.srs]);
-
-  // Exam countdown timer
-  useEffect(() => {
-    if (!session.active || session.finished || page !== 'exam') return;
-    const id = window.setInterval(() => {
-      setSession((prev) => {
-        if (!prev.active || prev.finished) return prev;
-        if (prev.remaining <= 1) return { ...prev, remaining: 0 };
-        return { ...prev, remaining: prev.remaining - 1 };
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [session.active, session.finished, page]);
+  }, [authToken, isRealOwner, isRemoteAdmin, refreshRoster]);
 
   const finishExamSession = useCallback((targetSession: ExamSession) => {
-    const res = computeExamResults(targetSession.items, targetSession.answers);
-    setSession({ ...targetSession, finished: true });
+    const finalElapsed = Math.max(0, Date.now() - questionStartRef.current);
+    const mergedTimeSpent: Record<number, number> = {
+      ...targetSession.timeSpent,
+      [targetSession.idx]: (targetSession.timeSpent[targetSession.idx] ?? 0) + finalElapsed,
+    };
+
+    const res = calculateExamScore(targetSession.items, targetSession.answers);
+    const xpEarned = res.correct * 10 + (res.pct >= PASS_THRESHOLD_PCT ? 50 : 10);
+
+    // Aggregate exact seconds spent per section and overall
+    const sectionTimeMs: Partial<Record<SectionKey, number>> = {};
+    let totalMs = 0;
+    targetSession.items.forEach((q, idx) => {
+      const ms = mergedTimeSpent[idx] ?? 0;
+      totalMs += ms;
+      sectionTimeMs[q.section] = (sectionTimeMs[q.section] ?? 0) + ms;
+    });
+
+    const elapsedByClockSec = Math.max(
+      1,
+      Math.round(targetSession.items.length * targetSession.perQuestionLimit - targetSession.remaining)
+    );
+    const durationSec = Math.max(1, Math.round(totalMs / 1000) || elapsedByClockSec);
+    const avgSecPerQ = res.total > 0 ? Math.max(1, Math.round(durationSec / res.total)) : 0;
+
+    const sectionTime: Partial<Record<SectionKey, number>> = {};
+    for (const sec of SECTION_ORDER) {
+      const ms = sectionTimeMs[sec] ?? 0;
+      if (ms > 0) sectionTime[sec] = Math.max(1, Math.round(ms / 1000));
+    }
+
+    setSession({ ...targetSession, timeSpent: mergedTimeSpent, finished: true });
 
     setState((prev) => {
       const nextMistakes = new Set(prev.mistakes);
-      res.wrongItems.forEach((q) => nextMistakes.add(q.id));
+      res.wrongIds.forEach((id) => nextMistakes.add(id));
       return {
         ...prev,
-        xp: prev.xp + res.xpEarned,
+        xp: prev.xp + xpEarned,
         mistakes: Array.from(nextMistakes).slice(0, 800),
         history: [
           {
-            date: new Date().toISOString().slice(0, 10),
+            date: new Date().toISOString().slice(0, 16),
             mode: targetSession.title,
             score: res.correct,
             total: res.total,
             pct: res.pct,
-            sections: res.breakdown,
+            durationSec,
+            avgSecPerQ,
+            sectionTime,
+            sections: res.sections,
+            topics: res.topics,
           },
           ...prev.history,
         ].slice(0, 60),
       };
     });
 
-    if (res.passed) {
+    if (res.pct >= PASS_THRESHOLD_PCT) {
       setConfettiTrigger((c) => c + 1);
     }
   }, []);
+
+  // Exam global + per-question 45s countdown timer with audio beeps & auto-advance
+  useEffect(() => {
+    if (!session.active || session.finished || page !== 'exam') return;
+    const id = window.setInterval(() => {
+      setSession((prev) => {
+        if (!prev.active || prev.finished) return prev;
+        const nextTotal = Math.max(0, prev.remaining - 1);
+        const nextPerQ = prev.perQuestionRemaining - 1;
+
+        if (soundEnabledRef.current) {
+          if (nextPerQ === 10) playTimerBeep('warn');
+          else if (nextPerQ <= 3 && nextPerQ >= 1) playTimerBeep('urgent');
+          else if (nextPerQ <= 0) playTimerBeep('timeout');
+        }
+
+        if (nextTotal <= 0) {
+          return { ...prev, remaining: 0, perQuestionRemaining: 0 };
+        }
+
+        if (nextPerQ <= 0) {
+          const isLast = prev.idx >= prev.items.length - 1;
+          if (isLast) {
+            return { ...prev, remaining: 0, perQuestionRemaining: 0 };
+          }
+          const elapsed = Date.now() - questionStartRef.current;
+          questionStartRef.current = Date.now();
+          return {
+            ...prev,
+            remaining: nextTotal,
+            idx: prev.idx + 1,
+            perQuestionRemaining: prev.perQuestionLimit,
+            timeSpent: {
+              ...prev.timeSpent,
+              [prev.idx]: (prev.timeSpent[prev.idx] ?? 0) + elapsed,
+            },
+          };
+        }
+
+        return {
+          ...prev,
+          remaining: nextTotal,
+          perQuestionRemaining: nextPerQ,
+        };
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [session.active, session.finished, page]);
 
   useEffect(() => {
     if (session.active && !session.finished && session.remaining === 0) {
@@ -492,65 +415,89 @@ export default function App() {
     }
   }, [session, finishExamSession]);
 
-  const handleSignInWithProvider = async (
-    provider: typeof googleProvider | typeof facebookProvider | typeof microsoftProvider,
-    label: string
-  ) => {
+  const handleSignIn = async (login: string, password: string): Promise<void> => {
     setAuthError(null);
     setAuthLoading(true);
+    const cleanLogin = login.trim();
     try {
-      await signInWithPopup(auth, provider);
-    } catch (err) {
-      setAuthError(sanitizeForProviderError(err, label, state.lang));
+      // On first launch (empty store), let the owner initialize with just login + password
+      if (needsSetup) {
+        if (cleanLogin.toLowerCase() !== ownerLoginHint.toLowerCase()) {
+          setAuthError(`Avval platforma egasi (${ownerLoginHint}) birinchi marta kirishi kerak.`);
+          return;
+        }
+        const setupRes = await fetch('/api/auth/setup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ownerLogin: cleanLogin,
+            ownerPassword: password,
+          }),
+        });
+        const setupData = (await setupRes.json()) as {
+          token?: string;
+          user?: AuthAccount;
+          error?: string;
+        };
+        if (!setupRes.ok || !setupData.token || !setupData.user) {
+          setAuthError(setupData.error || 'Tizimga kirish amalga oshmadi.');
+          return;
+        }
+        setAuthToken(setupData.token);
+        setAuthUser(setupData.user);
+        setNeedsSetup(false);
+        showToast(`${setupData.user.login} (${setupData.user.role}) ✓`);
+        return;
+      }
+
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ login: cleanLogin, password }),
+      });
+      const data = (await res.json()) as { token?: string; user?: AuthAccount; error?: string };
+      if (!res.ok || !data.token || !data.user) {
+        setAuthError(data.error || 'Login yoki parol noto‘g‘ri.');
+        return;
+      }
+      setAuthToken(data.token);
+      setAuthUser(data.user);
+      setNeedsSetup(false);
+      showToast(`${data.user.login} (${data.user.role}) ✓`);
+    } catch {
+      setAuthError('Server bilan bog‘lanishda xatolik yuz berdi.');
     } finally {
       setAuthLoading(false);
     }
   };
 
   const handleSignOut = async () => {
-    await signOut(auth);
+    const token = authToken;
+    setAuthToken(null);
+    setAuthUser(null);
+    setRemoteAdmins([]);
+    setApprovedUsers([]);
+    setAccessRequests([]);
     setPage('home');
     setSession(EMPTY_SESSION);
-  };
-
-  const handleSubmitAccessRequest = async (payload: {
-    fullName: string;
-    email: string;
-    unit: string;
-    message: string;
-  }): Promise<boolean> => {
-    try {
-      const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      const docData: Record<string, unknown> = {
-        email: payload.email.trim().toLowerCase(),
-        fullName: payload.fullName.trim(),
-        status: 'pending',
-        createdAt: serverTimestamp(),
-      };
-      if (payload.unit) docData.unit = payload.unit;
-      if (payload.message) docData.message = payload.message;
-      await setDoc(doc(db, 'accessRequests', reqId), docData);
-      showToast(t.reqSent);
-      return true;
-    } catch (err) {
-      try {
-        handleFirestoreError(err, OperationType.CREATE, 'accessRequests');
-      } catch {
-        setAuthError(
-          state.lang === 'ru'
-            ? 'Не удалось отправить заявку. Напишите напрямую владельцу: botguest656@gmail.com'
-            : state.lang === 'en'
-              ? 'Could not send request. Please email owner directly: botguest656@gmail.com'
-              : 'Murojaatni yuborib bölmadi. Ega bilan bevosita boğlaning: botguest656@gmail.com'
-        );
-      }
-      return false;
+    if (token) {
+      void fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => null);
     }
   };
 
   const startExam = useCallback(
-    (items: Question[], title: string, instant = true, durationSec = 600) => {
+    (
+      items: Question[],
+      title: string,
+      instant = true,
+      durationSec?: number,
+      perQuestionLimit = PER_QUESTION_LIMIT_SEC
+    ) => {
       questionStartRef.current = Date.now();
+      const totalDuration = durationSec ?? Math.max(perQuestionLimit, items.length * perQuestionLimit);
       setSession({
         active: true,
         items,
@@ -559,7 +506,9 @@ export default function App() {
         idx: 0,
         answers: {},
         flagged: {},
-        remaining: durationSec,
+        remaining: totalDuration,
+        perQuestionRemaining: perQuestionLimit,
+        perQuestionLimit,
         finished: false,
         timeSpent: {},
       });
@@ -569,19 +518,45 @@ export default function App() {
     []
   );
 
+  const startExam100 = useCallback(() => {
+    const items = buildShuffledExam100(approved);
+    startExam(
+      items,
+      t.fmt100Title,
+      false,
+      items.length * PER_QUESTION_LIMIT_SEC,
+      PER_QUESTION_LIMIT_SEC
+    );
+  }, [approved, startExam, t.fmt100Title]);
+
+  const startDaily10 = useCallback(() => {
+    const items = shuffleArray(approved).slice(0, 10).map((q) => ({
+      ...q,
+      options: shuffleArray(q.options),
+    }));
+    startExam(items, 'Kunlik 10 savol', true, 10 * PER_QUESTION_LIMIT_SEC, PER_QUESTION_LIMIT_SEC);
+  }, [approved, startExam]);
+
   const navigate = useCallback(
     (target: PageId) => {
       setPage(target);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       if (target === 'exam' && !session.active) {
-        startExam(approved.slice(0, 10), 'Demo imtihon (10 savol)', true, 600);
+        startExam100();
       }
     },
-    [approved, session.active, startExam]
+    [session.active, startExam100]
   );
 
   const handleLangChange = (lang: LangCode) => {
     setState((prev) => ({ ...prev, lang }));
+  };
+
+  const handleToggleSound = () => {
+    setState((prev) => {
+      const next = !(prev.soundEnabled ?? true);
+      return { ...prev, soundEnabled: next };
+    });
   };
 
   const handlePreviewRoleChange = (nextRole: UserRole) => {
@@ -592,19 +567,30 @@ export default function App() {
   };
 
   const handlePracticeTopic = (topicId: string) => {
-    const pool = approved.filter((q) => q.topic === topicId);
+    const pool = shuffleArray(approved.filter((q) => q.topic === topicId));
     if (pool.length === 0) {
-      showToast('Bu bölimdagi savollar hozirça tekşiruv navbatida.');
+      showToast('Bu bo‘limdagi savollar hozircha tekshiruv navbatida.');
       return;
     }
-    const batch = pool.slice(0, 25);
-    startExam(batch, `${topicId} — Maşq (25)`, true, Math.max(300, batch.length * 60));
+    const batch = pool.slice(0, 25).map((q) => ({
+      ...q,
+      options: shuffleArray(q.options),
+    }));
+    startExam(
+      batch,
+      `${topicId} — Mashq (${batch.length})`,
+      true,
+      batch.length * PER_QUESTION_LIMIT_SEC,
+      PER_QUESTION_LIMIT_SEC
+    );
   };
 
   const handlePracticeSection = (section: SectionKey) => {
-    const pool = approved.filter((q) => q.section === section).slice(0, 25);
+    const pool = shuffleArray(approved.filter((q) => q.section === section))
+      .slice(0, 25)
+      .map((q) => ({ ...q, options: shuffleArray(q.options) }));
     if (pool.length === 0) return;
-    startExam(pool, t.sections[section], true, 900);
+    startExam(pool, t.sections[section], true, pool.length * PER_QUESTION_LIMIT_SEC, PER_QUESTION_LIMIT_SEC);
   };
 
   const handleLaunchNumberedTicket = (
@@ -612,23 +598,23 @@ export default function App() {
     splitMode: TicketSplitMode,
     part: number
   ) => {
-    const items = buildNumberedTicket100(allQuestions, ticketNum, splitMode, part);
-    const mins = getSplitDurationMinutes(splitMode);
+    const items = buildNumberedTicket50(approved, ticketNum, splitMode, part);
+    const mins = splitMode === 'full50' ? 40 : 20;
     const partLabel =
-      splitMode === 'full100'
-        ? `Bilet №${ticketNum} (100)`
-        : splitMode === 'split50'
-          ? `Bilet №${ticketNum} — ${part}-qism (50)`
-          : `Bilet №${ticketNum} — ${part}-qism (25)`;
-    startExam(items, partLabel, false, mins * 60);
+      splitMode === 'full50'
+        ? `Bilet №${ticketNum} (50)`
+        : `Bilet №${ticketNum} — ${part}-qism (25)`;
+    startExam(items, partLabel, false, mins * 60, PER_QUESTION_LIMIT_SEC);
   };
 
   const handleGoIndex = (newIdx: number) => {
+    const clamped = Math.max(0, Math.min(session.items.length - 1, newIdx));
     const elapsed = Date.now() - questionStartRef.current;
     questionStartRef.current = Date.now();
     setSession((prev) => ({
       ...prev,
-      idx: newIdx,
+      idx: clamped,
+      perQuestionRemaining: prev.perQuestionLimit,
       timeSpent: {
         ...prev.timeSpent,
         [prev.idx]: (prev.timeSpent[prev.idx] ?? 0) + elapsed,
@@ -685,37 +671,15 @@ export default function App() {
     showToast(t.studySave);
   };
 
-  const appendAudit = async (action: string, detail: string) => {
+  const appendAudit = (action: string, detail: string) => {
     const actor = isRealOwner ? 'Owner' : 'Admin';
     const localEntry: AuditEntry = { ts: formatAuditTimestamp(), actor, action, detail };
-    setRemoteAudit((prev) => [localEntry, ...prev]);
     setState((prev) => ({ ...prev, audit: [localEntry, ...prev.audit].slice(0, 50) }));
-    try {
-      const logId = `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      await setDoc(doc(db, 'auditLogs', logId), {
-        actor,
-        action,
-        detail: detail.slice(0, 380),
-        createdAt: serverTimestamp(),
-      });
-    } catch {
-      // Ignore if rules block during preview
-    }
   };
 
   const handleSubmitReport = (qId: string, reason: string) => {
     const localRep: ReportEntry = { id: `rep_${Date.now()}`, qId, reason, status: 'Yangi' };
-    setRemoteReports((prev) => [localRep, ...prev]);
     setState((prev) => ({ ...prev, reports: [localRep, ...prev.reports].slice(0, 50) }));
-    if (fbUser) {
-      void setDoc(doc(db, 'errorReports', localRep.id), {
-        qId,
-        reason: reason.slice(0, 580),
-        status: 'Yangi',
-        reporterUid: fbUser.uid,
-        createdAt: serverTimestamp(),
-      }).catch(() => null);
-    }
     showToast(t.reqSent);
   };
 
@@ -733,10 +697,7 @@ export default function App() {
       ...prev,
       moderatedOverrides: { ...prev.moderatedOverrides, [id]: status },
     }));
-    if (id.startsWith('cq_')) {
-      void updateDoc(doc(db, 'customQuestions', id), { status }).catch(() => null);
-    }
-    void appendAudit(status === 'approved' ? 'SAVOL_TASDIQLANDI' : 'SAVOL_RAD_ETILDI', id);
+    appendAudit(status === 'approved' ? 'SAVOL_TASDIQLANDI' : 'SAVOL_RAD_ETILDI', id);
     showToast(status === 'approved' ? t.adminApprove : t.adminReject);
   };
 
@@ -768,124 +729,188 @@ export default function App() {
       source: 'Admin CRUD',
     };
     setState((prev) => ({ ...prev, customQuestions: [newQ, ...prev.customQuestions] }));
-    if (fbUser) {
-      void setDoc(doc(db, 'customQuestions', qId), {
-        text: payload.text.slice(0, 480),
-        answer: payload.answer.slice(0, 190),
-        options,
-        topic: payload.topic,
-        section: payload.section,
-        status: nextStatus,
-        explanation: (payload.explanation || 'Admin').slice(0, 580),
-        source: 'Admin CRUD',
-        createdBy: fbUser.uid,
-        createdAt: serverTimestamp(),
-      }).catch(() => null);
-    }
-    void appendAudit('SAVOL_QÖŞILDI', payload.text.slice(0, 60));
+    appendAudit('SAVOL_QOSHILDI', payload.text.slice(0, 60));
     showToast(t.studySave);
   };
 
-  const handleAddAdmin = async (email: string, name: string): Promise<boolean> => {
-    if (!isRealOwner) return false;
-    if (!canAddAdmin(remoteAdmins)) return false;
-    const key = toEmailKey(email);
+  const handleAddAdmin = async (
+    loginOrEmail: string,
+    name: string,
+    rank: string,
+    unit: string,
+    position: string,
+    password?: string
+  ): Promise<boolean> => {
+    if (!isRealOwner || !authToken) return false;
+    if (!canAddAdmin(remoteAdmins)) {
+      showToast(`${t.adminMaxReached} (${MAX_ADMINS}/${MAX_ADMINS})`);
+      return false;
+    }
+    if (!isOfficerRank(rank)) {
+      showToast(t.reqOfficerOnlyNote);
+      return false;
+    }
     try {
-      await setDoc(doc(db, 'admins', key), {
-        email: email.trim().toLowerCase(),
-        name: name.trim() || 'Admin',
-        role: 'ADMIN',
-        addedBy: OWNER_EMAIL,
-        createdAt: serverTimestamp(),
+      const res = await fetch('/api/auth/admins', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          login: loginOrEmail.trim().toLowerCase(),
+          fullName: name.trim() || 'Admin Ofitser',
+          rank: rank.trim(),
+          unit: unit.trim() || '00000-sonli harbiy qism',
+          position: position.trim() || 'Ofitser',
+          password: password || '',
+        }),
       });
-      setRemoteAdmins((prev) => [
-        ...prev.filter((a) => a.email !== email),
-        { email, name, role: 'ADMIN', addedBy: OWNER_EMAIL },
-      ]);
-      void appendAudit('ADMIN_TAYINLANDI', email);
+      const data = (await res.json()) as { admin?: AuthAccount; error?: string };
+      if (!res.ok || !data.admin) {
+        showToast(data.error || 'Admin qo‘shib bo‘lmadi');
+        return false;
+      }
+      await refreshRoster(authToken);
+      appendAudit('ADMIN_TAYINLANDI', `${data.admin.login} (${rank})`);
       showToast(t.adminApprove);
       return true;
-    } catch (err) {
-      console.error(err);
-      showToast('Firestore error');
+    } catch {
+      showToast('Server xatoligi');
       return false;
     }
   };
 
-  const handleRemoveAdmin = async (email: string): Promise<void> => {
-    if (!isRealOwner) return;
+  const handleRemoveAdmin = async (emailOrLogin: string): Promise<void> => {
+    if (!isRealOwner || !authToken) return;
+    const match = remoteAdmins.find(
+      (a) => a.email.toLowerCase() === emailOrLogin.toLowerCase() || a.login === emailOrLogin
+    );
+    const key = match?.login || emailOrLogin.replace(/@qalqon\.local$/i, '');
     try {
-      await deleteDoc(doc(db, 'admins', toEmailKey(email)));
-      setRemoteAdmins((prev) => prev.filter((a) => a.email !== email));
-      void appendAudit('ADMIN_OLIB_TAŞLANDI', email);
-      showToast(t.adminRemove);
-    } catch (err) {
-      console.error(err);
+      const res = await fetch(`/api/auth/admins/${encodeURIComponent(key)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (res.ok) {
+        setRemoteAdmins((prev) =>
+          prev.filter((a) => a.email.toLowerCase() !== emailOrLogin.toLowerCase() && a.login !== key)
+        );
+        appendAudit('ADMIN_OLIB_TASHLANDI', key);
+        showToast(t.adminRemove);
+      }
+    } catch {
+      showToast('Server xatoligi');
     }
   };
 
   const handleAddApprovedUser = async (
-    email: string,
+    loginOrEmail: string,
     name: string,
-    unit: string
+    unit: string,
+    rank: string,
+    position: string,
+    password?: string
   ): Promise<boolean> => {
-    if (!isRealOwner) return false;
-    const key = toEmailKey(email);
+    if (!isRealOwner || !authToken) return false;
     try {
-      const payload: Record<string, unknown> = {
-        email: email.trim().toLowerCase(),
-        name: name.trim() || 'Xizmatçi',
-        addedBy: OWNER_EMAIL,
-        createdAt: serverTimestamp(),
-      };
-      if (unit) payload.unit = unit;
-      await setDoc(doc(db, 'approvedUsers', key), payload);
-      setApprovedUsers((prev) => [
-        ...prev.filter((u) => u.email !== email),
-        { email, name, unit: unit || undefined, addedBy: OWNER_EMAIL },
-      ]);
-      void appendAudit('USER_TASDIQLANDI', email);
+      const res = await fetch('/api/auth/users', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          login: loginOrEmail.trim().toLowerCase(),
+          fullName: name.trim() || 'Xizmatchi',
+          unit: unit.trim(),
+          rank: rank.trim(),
+          position: position.trim(),
+          password: password || '',
+        }),
+      });
+      const data = (await res.json()) as { user?: AuthAccount; error?: string };
+      if (!res.ok || !data.user) {
+        showToast(data.error || 'Foydalanuvchi qo‘shib bo‘lmadi');
+        return false;
+      }
+      await refreshRoster(authToken);
+      appendAudit('USER_TASDIQLANDI', data.user.login);
       showToast(t.adminApprove);
       return true;
-    } catch (err) {
-      console.error(err);
+    } catch {
+      showToast('Server xatoligi');
       return false;
     }
   };
 
-  const handleRemoveApprovedUser = async (email: string): Promise<void> => {
-    if (!isRealOwner) return;
+  const handleRemoveApprovedUser = async (emailOrLogin: string): Promise<void> => {
+    if (!isRealOwner || !authToken) return;
+    const match = approvedUsers.find(
+      (u) => u.email.toLowerCase() === emailOrLogin.toLowerCase() || u.login === emailOrLogin
+    );
+    const key = match?.login || emailOrLogin.replace(/@qalqon\.local$/i, '');
     try {
-      await deleteDoc(doc(db, 'approvedUsers', toEmailKey(email)));
-      setApprovedUsers((prev) => prev.filter((u) => u.email !== email));
-      void appendAudit('USER_OLIB_TAŞLANDI', email);
-      showToast(t.adminRemove);
-    } catch (err) {
-      console.error(err);
+      const res = await fetch(`/api/auth/users/${encodeURIComponent(key)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (res.ok) {
+        setApprovedUsers((prev) =>
+          prev.filter((u) => u.email.toLowerCase() !== emailOrLogin.toLowerCase() && u.login !== key)
+        );
+        appendAudit('USER_OLIB_TASHLANDI', key);
+        showToast(t.adminRemove);
+      }
+    } catch {
+      showToast('Server xatoligi');
     }
   };
 
   const handleAccessRequestDecision = async (
     req: AccessRequestRecord,
-    decision: 'approved' | 'rejected'
+    decision: 'approved' | 'rejected',
+    grantAdmin = false
   ): Promise<void> => {
-    if (!isRealOwner) return;
-    try {
-      await updateDoc(doc(db, 'accessRequests', req.id), { status: decision });
-      if (decision === 'approved') {
-        await handleAddApprovedUser(req.email, req.fullName, req.unit ?? '');
+    if (!isRealOwner || !authToken) return;
+    const rank = req.militaryRank ?? '';
+
+    if (decision === 'approved' && grantAdmin) {
+      if (!canAddAdmin(remoteAdmins)) {
+        showToast(`${t.adminMaxReached} (${MAX_ADMINS}/${MAX_ADMINS})`);
+        return;
       }
+      if (!isOfficerRank(rank)) {
+        showToast(t.reqOfficerOnlyNote);
+        return;
+      }
+    }
+
+    try {
+      const res = await fetch(`/api/auth/requests/${encodeURIComponent(req.id)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ status: decision }),
+      });
+      if (!res.ok) return;
       setAccessRequests((prev) =>
         prev.map((r) => (r.id === req.id ? { ...r, status: decision } : r))
       );
-      void appendAudit(`MUROJAAT_${decision.toUpperCase()}`, req.email);
-    } catch (err) {
-      console.error(err);
+      appendAudit(
+        `MUROJAAT_${decision.toUpperCase()}${grantAdmin ? '_ADMIN' : ''}`,
+        req.email
+      );
+      showToast(decision === 'approved' ? t.adminApprove : t.adminReject);
+    } catch {
+      showToast('Server xatoligi');
     }
   };
 
   const handleExportCsv = () => {
-    downloadFile('qalqon-tahlil-hisoboti.csv', generateReconciliationCsv(), 'text/csv;charset=utf-8;');
+    downloadFile('qalqon-5000-savollar.csv', buildCsvExport(approved), 'text/csv;charset=utf-8;');
     showToast('CSV ✓');
   };
 
@@ -908,35 +933,31 @@ export default function App() {
     showToast(t.adminReset);
   };
 
-  // Show loading shell while checking auth state
-  if (!authReady || !accessChecked) {
+  // Loading shell while checking server auth status
+  if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#070B14] flex flex-col items-center justify-center gap-4 text-slate-300">
-        <TsLogo size={48} />
-        <div className="text-sm font-semibold tracking-wider text-[#E8C56E]">QALQON...</div>
+      <div className="min-h-screen bg-[#060914] flex flex-col items-center justify-center gap-4 text-slate-300">
+        <TsLogo size={52} />
+        <div className="text-sm font-extrabold tracking-[0.2em] text-gradient-aurora">
+          QALQON...
+        </div>
       </div>
     );
   }
 
-  // Outer Restricted Login Gate (unauthenticated OR signed in but not yet approved by owner)
-  if (!fbUser || !isAuthorized) {
+  // Outer Restricted Login Gate
+  if (!authUser || !isAuthorized) {
     return (
       <>
         <LoginGate
           t={t}
           lang={state.lang}
-          mode={fbUser ? 'pending' : 'unauthenticated'}
-          signedInEmail={fbUser?.email}
           authLoading={authLoading}
           authError={authError}
           onLangChange={handleLangChange}
-          onSignInGoogle={() => void handleSignInWithProvider(googleProvider, 'Google')}
-          onSignInFacebook={() => void handleSignInWithProvider(facebookProvider, 'Facebook')}
-          onSignInMicrosoft={() => void handleSignInWithProvider(microsoftProvider, 'Microsoft 365')}
-          onSignOut={() => void handleSignOut()}
-          onSubmitAccessRequest={handleSubmitAccessRequest}
+          onSignIn={handleSignIn}
         />
-        <Toast message={toastMsg} />
+        <Toast message={toastMsg ? localizeText(toastMsg, state.lang) : null} />
       </>
     );
   }
@@ -951,13 +972,11 @@ export default function App() {
         lang={state.lang}
         effectiveRole={effectiveRole}
         isRealOwner={isRealOwner}
-        userEmail={fbUser.email ?? ''}
+        userEmail={authUser.role === 'OWNER' ? authUser.login : `${authUser.login} (${authUser.rank})`}
         onNavigate={navigate}
         onLangChange={handleLangChange}
         onPreviewRoleChange={handlePreviewRoleChange}
-        onStartExam={() =>
-          startExam(approved.slice(0, 10), 'Tezkor start (10 savol)', true, 600)
-        }
+        onStartExam={startExam100}
         onSignOut={() => void handleSignOut()}
       />
 
@@ -968,13 +987,9 @@ export default function App() {
             lang={state.lang}
             approvedCount={approved.length}
             pendingCount={pending.length}
-            onStartQuickExam={() =>
-              startExam(approved.slice(0, 10), 'Tezkor start (10 savol)', true, 600)
-            }
-            onStartDaily10={() =>
-              startExam(approved.slice(0, 10), 'Kunlik 10 savol', true, 600)
-            }
-            onStartTicket1={() => handleLaunchNumberedTicket(1, 'split25', 1)}
+            onStartExam100={startExam100}
+            onStartDaily10={startDaily10}
+            onStartTicket1={() => handleLaunchNumberedTicket(1, 'full50', 1)}
             onNavigate={navigate}
             onPracticeTopic={handlePracticeTopic}
           />
@@ -994,7 +1009,7 @@ export default function App() {
           <TicketsView
             t={t}
             lang={state.lang}
-            questions={allQuestions}
+            questions={approved}
             approvedCount={approved.length}
             onLaunchNumberedTicket={handleLaunchNumberedTicket}
           />
@@ -1006,12 +1021,12 @@ export default function App() {
             lang={state.lang}
             session={session}
             totalXp={state.xp}
+            soundEnabled={state.soundEnabled ?? true}
             bookmarks={state.bookmarks}
             notes={state.notes}
             onToggleMode={() => setSession((prev) => ({ ...prev, instant: !prev.instant }))}
-            onResetDemo={() =>
-              startExam(approved.slice(0, 10), 'Demo imtihon (10 savol)', session.instant, 600)
-            }
+            onToggleSound={handleToggleSound}
+            onResetExam={startExam100}
             onGoIndex={handleGoIndex}
             onSelectAnswer={handleSelectAnswer}
             onToggleFlag={handleToggleFlag}
@@ -1022,13 +1037,13 @@ export default function App() {
             onRetryMistakes={(wrongItems) =>
               startExam(
                 wrongItems,
-                'Xatolarni qayta işlaş',
+                'Xatolarni qayta ishlash',
                 true,
-                Math.max(300, wrongItems.length * 60)
+                Math.max(300, wrongItems.length * PER_QUESTION_LIMIT_SEC),
+                PER_QUESTION_LIMIT_SEC
               )
             }
             onGoDashboard={() => navigate('dashboard')}
-            onNotify={showToast}
           />
         )}
 
@@ -1049,7 +1064,15 @@ export default function App() {
             streak={state.streak}
             onRateFlash={handleRateFlash}
             onRemoveBookmark={handleToggleBookmark}
-            onRetryMistakes={(items) => startExam(items, 'Xatolar daftari', true, 600)}
+            onRetryMistakes={(items) =>
+              startExam(
+                items,
+                'Xatolar daftari',
+                true,
+                Math.max(300, items.length * PER_QUESTION_LIMIT_SEC),
+                PER_QUESTION_LIMIT_SEC
+              )
+            }
             onSaveNote={handleSaveNote}
           />
         )}
@@ -1062,9 +1085,16 @@ export default function App() {
             xp={state.xp}
             streak={state.streak}
             onPracticeSection={handlePracticeSection}
-            onPracticeWeak={() =>
-              startExam(approved.slice(0, 10), 'Zaif mavzular maşqi', true, 600)
-            }
+            onPracticeWeak={() => {
+              const items = buildWeakAreaQuiz(approved, state.mistakes, 20);
+              startExam(
+                items,
+                'Zaif mavzular mashqi',
+                true,
+                items.length * PER_QUESTION_LIMIT_SEC,
+                PER_QUESTION_LIMIT_SEC
+              );
+            }}
           />
         )}
 
@@ -1078,8 +1108,8 @@ export default function App() {
             admins={remoteAdmins}
             approvedUsers={approvedUsers}
             accessRequests={accessRequests}
-            audit={remoteAudit.length > 0 ? remoteAudit : state.audit}
-            reports={remoteReports.length > 0 ? remoteReports : state.reports}
+            audit={state.audit}
+            reports={state.reports}
             onModerateQuestion={handleModerateQuestion}
             onAddQuestion={handleAddQuestion}
             onAddAdmin={handleAddAdmin}
@@ -1094,48 +1124,48 @@ export default function App() {
         )}
       </main>
 
-      {/* Expanded 4-column Footer (WITHOUT "Ziddiyatlar hisoboti") */}
-      <footer className="border-t border-white/10 bg-[#070B14]/92 py-12 mt-14 no-print">
+      {/* 4-column Aurora Footer (WITHOUT "Ziddiyatlar hisoboti") */}
+      <footer className="border-t border-white/10 bg-[#060914]/95 py-12 mt-14 no-print">
         <div className="max-w-[1240px] mx-auto px-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pb-8 border-b border-white/[0.08]">
             <div>
               <div className="flex items-center gap-3 mb-3">
                 <TsLogo size={38} />
                 <div>
-                  <div className="text-slate-100 font-extrabold tracking-[0.12em]">QALQON</div>
-                  <div className="text-[11px] text-[#E8C56E]">{t.brandSub}</div>
+                  <div className="text-slate-100 font-extrabold tracking-[0.14em]">QALQON</div>
+                  <div className="text-[11px] font-semibold text-sky-400">{t.brandSub}</div>
                 </div>
               </div>
               <p className="text-xs text-slate-400 leading-relaxed">{t.footerDesc}</p>
             </div>
 
             <div>
-              <h4 className="text-xs font-bold uppercase tracking-[0.08em] text-[#E8C56E] mb-3">
+              <h4 className="text-xs font-bold uppercase tracking-[0.08em] text-rose-400 mb-3">
                 {t.footerColPlatform}
               </h4>
               <ul className="space-y-2 text-xs text-slate-400">
                 <li>
-                  <button type="button" onClick={() => navigate('home')} className="hover:text-slate-100 cursor-pointer">
+                  <button type="button" onClick={() => navigate('home')} className="hover:text-white transition-colors cursor-pointer">
                     {t.navHome}
                   </button>
                 </li>
                 <li>
-                  <button type="button" onClick={() => navigate('topics')} className="hover:text-slate-100 cursor-pointer">
+                  <button type="button" onClick={() => navigate('topics')} className="hover:text-white transition-colors cursor-pointer">
                     {t.navTopics}
                   </button>
                 </li>
                 <li>
-                  <button type="button" onClick={() => navigate('tickets')} className="hover:text-slate-100 cursor-pointer">
+                  <button type="button" onClick={() => navigate('tickets')} className="hover:text-white transition-colors cursor-pointer">
                     {t.navTickets}
                   </button>
                 </li>
                 <li>
-                  <button type="button" onClick={() => navigate('encyclopedia')} className="hover:text-slate-100 cursor-pointer">
+                  <button type="button" onClick={() => navigate('encyclopedia')} className="hover:text-white transition-colors cursor-pointer">
                     {t.navEnc}
                   </button>
                 </li>
                 <li>
-                  <button type="button" onClick={() => navigate('study')} className="hover:text-slate-100 cursor-pointer">
+                  <button type="button" onClick={() => navigate('study')} className="hover:text-white transition-colors cursor-pointer">
                     {t.navStudy}
                   </button>
                 </li>
@@ -1143,7 +1173,7 @@ export default function App() {
             </div>
 
             <div>
-              <h4 className="text-xs font-bold uppercase tracking-[0.08em] text-[#E8C56E] mb-3">
+              <h4 className="text-xs font-bold uppercase tracking-[0.08em] text-sky-400 mb-3">
                 {t.footerColSections}
               </h4>
               <ul className="space-y-2 text-xs text-slate-400">
@@ -1152,7 +1182,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => handlePracticeSection(sec)}
-                      className="hover:text-slate-100 cursor-pointer"
+                      className="hover:text-white transition-colors cursor-pointer"
                     >
                       {t.sections[sec]}
                     </button>
@@ -1162,13 +1192,13 @@ export default function App() {
             </div>
 
             <div>
-              <h4 className="text-xs font-bold uppercase tracking-[0.08em] text-[#E8C56E] mb-3">
+              <h4 className="text-xs font-bold uppercase tracking-[0.08em] text-emerald-400 mb-3">
                 {t.footerColSupport}
               </h4>
               <p className="text-xs text-slate-400 leading-relaxed mb-3">{t.footerOwnerOnly}</p>
               <a
                 href={`mailto:${OWNER_EMAIL}`}
-                className="font-mono-num text-xs font-semibold text-[#E8C56E] hover:underline"
+                className="font-mono-num text-xs font-semibold text-emerald-400 hover:text-emerald-300 hover:underline"
               >
                 {OWNER_EMAIL}
               </a>
@@ -1177,14 +1207,14 @@ export default function App() {
 
           <div className="pt-6 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-400">
             <div>
-              <span className="text-[#E8C56E] font-semibold">QALQON</span> · 10 000 · 100 · 24
+              <span className="font-extrabold text-gradient-aurora">QALQON</span> · 5 000 · 100×50 · 24
             </div>
             <div className="font-semibold text-slate-400">{t.footerCopyright}</div>
           </div>
         </div>
       </footer>
 
-      <Toast message={toastMsg} />
+      <Toast message={toastMsg ? localizeText(toastMsg, state.lang) : null} />
     </div>
   );
 }

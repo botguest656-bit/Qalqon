@@ -1,9 +1,9 @@
-import { BookOpen, Search, X } from 'lucide-react';
+import { BookOpen, CheckCircle2, HelpCircle, Layers, Search, Sparkles, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { localizeText, type FullTranslations } from '../data/i18n';
 import { ALL_TOPICS, SECTION_ORDER, SECTIONS } from '../data/seed';
 import type { LangCode, Question, SectionKey, TopicMeta } from '../types/qalqon';
-import { computeTopicMastery } from '../utils/qalqonLogic';
+import { formatNumberSpaced } from '../utils/qalqonLogic';
 import { Modal } from './Modal';
 
 interface TopicsViewProps {
@@ -14,6 +14,23 @@ interface TopicsViewProps {
   onPracticeTopic: (topicId: string) => void;
 }
 
+const QUICK_KEYWORDS = [
+  'AK-74',
+  'PM',
+  'SVD',
+  'PF-23',
+  'Konstitutsiya',
+  'PQ-134',
+  'OQQ',
+  'Jgut',
+  'TM-62',
+  'Azimut',
+  'T-72',
+  'Qasam',
+  'Formula',
+  'Diskriminant',
+];
+
 export function TopicsView({
   t,
   lang,
@@ -21,49 +38,170 @@ export function TopicsView({
   mistakes,
   onPracticeTopic,
 }: TopicsViewProps) {
+  const [mode, setMode] = useState<'subjects' | 'questions'>('subjects');
   const [query, setQuery] = useState('');
   const [secFilter, setSecFilter] = useState<'ALL' | SectionKey>('ALL');
   const [infoTopic, setInfoTopic] = useState<TopicMeta | null>(null);
+  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
 
   const masteryMap = useMemo(() => {
+    const mistakeSet = new Set(mistakes);
     const map: Record<string, { count: number; pct: number }> = {};
     for (const topic of ALL_TOPICS) {
-      map[topic.id] = computeTopicMastery(approvedQuestions, mistakes, topic.id);
+      const list = approvedQuestions.filter((q) => q.topic === topic.id);
+      const count = list.length;
+      const errCount = list.filter((q) => mistakeSet.has(q.id)).length;
+      const pct = count > 0 ? Math.max(0, Math.round(((count - errCount) / count) * 100)) : 0;
+      map[topic.id] = { count, pct };
     }
     return map;
   }, [approvedQuestions, mistakes]);
 
-  const filtered = ALL_TOPICS.filter((topic) => {
-    if (secFilter !== 'ALL' && topic.section !== secFilter) return false;
-    const q = query.toLowerCase();
-    if (!q) return true;
-    return (
-      topic.id.toLowerCase().includes(q) ||
-      localizeText(topic.id, lang).toLowerCase().includes(q) ||
-      topic.desc.toLowerCase().includes(q) ||
-      t.sections[topic.section].toLowerCase().includes(q)
-    );
-  });
+  const filteredTopics = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return ALL_TOPICS.filter((topic) => {
+      if (secFilter !== 'ALL' && topic.section !== secFilter) return false;
+      if (!q) return true;
+      return (
+        topic.id.toLowerCase().includes(q) ||
+        localizeText(topic.id, lang).toLowerCase().includes(q) ||
+        topic.desc.toLowerCase().includes(q) ||
+        topic.factSummary.toLowerCase().includes(q) ||
+        topic.keyFacts.some((f) => f.toLowerCase().includes(q)) ||
+        t.sections[topic.section].toLowerCase().includes(q)
+      );
+    });
+  }, [query, secFilter, lang, t.sections]);
+
+  const questionMatches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list: Question[] = [];
+    for (const item of approvedQuestions) {
+      if (secFilter !== 'ALL' && item.section !== secFilter) continue;
+      if (!q) {
+        list.push(item);
+        continue;
+      }
+      if (
+        item.text.toLowerCase().includes(q) ||
+        item.answer.toLowerCase().includes(q) ||
+        item.topic.toLowerCase().includes(q) ||
+        item.explanation.toLowerCase().includes(q) ||
+        item.source.toLowerCase().includes(q)
+      ) {
+        list.push(item);
+      }
+    }
+    return list;
+  }, [approvedQuestions, query, secFilter]);
+
+  const applyKeyword = (kw: string) => {
+    if (query.toLowerCase() === kw.toLowerCase()) {
+      setQuery('');
+    } else {
+      setQuery(kw);
+      setMode('questions');
+    }
+  };
+
+  const toggleReveal = (id: string) => {
+    setRevealedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   return (
     <section className="max-w-[1240px] mx-auto px-5 py-10 pb-16 animate-fade-up">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <h2 className="text-2xl md:text-3xl font-bold text-white">{t.topicsTitle}</h2>
-          <p className="text-sm text-slate-400 mt-1.5 max-w-[680px]">{t.topicsDesc}</p>
+      {/* Header + Search Panel */}
+      <div className="glass-surface aurora-border rounded-3xl p-6 sm:p-7 mb-6">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-5">
+          <div>
+            <div className="inline-flex items-center gap-2 text-xs font-bold text-sky-300 mb-2">
+              <Sparkles className="w-3.5 h-3.5 text-pink-400" />
+              <span>
+                {formatNumberSpaced(approvedQuestions.length)} {t.topicsQuestions} · 24 fan
+              </span>
+            </div>
+            <h2 className="text-2xl md:text-3xl font-bold text-white">{t.topicsTitle}</h2>
+            <p className="text-sm text-slate-400 mt-1.5 max-w-[680px]">{t.topicsDesc}</p>
+          </div>
+
+          <div className="flex items-center gap-2 bg-[#060914]/80 border border-white/10 p-1 rounded-xl shrink-0">
+            <button
+              type="button"
+              onClick={() => setMode('subjects')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                mode === 'subjects'
+                  ? 'bg-gradient-to-r from-[#F43F5E]/30 via-[#3B82F6]/30 to-[#10B981]/30 text-white border border-white/15'
+                  : 'text-slate-400 hover:text-slate-100'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>24 fan</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('questions')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                mode === 'questions'
+                  ? 'bg-gradient-to-r from-[#F43F5E]/30 via-[#3B82F6]/30 to-[#10B981]/30 text-white border border-white/15'
+                  : 'text-slate-400 hover:text-slate-100'
+              }`}
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+              <span>
+                {localizeText('Savollar qidiruvi', lang)} ({formatNumberSpaced(questionMatches.length)})
+              </span>
+            </button>
+          </div>
         </div>
 
-        <label className="relative w-full md:w-72">
-          <span className="sr-only">{t.topicsSearch}</span>
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t.topicsSearch}
-            className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-white/15 bg-[#070B14]/75 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#E8C56E] transition-colors"
-          />
-        </label>
+        {/* Instant Search Input */}
+        <div className="flex flex-col sm:flex-row gap-3 mb-4">
+          <label className="relative flex-1">
+            <span className="sr-only">{t.topicsSearch}</span>
+            <Search className="w-4 h-4 text-sky-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={localizeText('Kalit so‘z, qurol nomi, formula yoki savol qidiring...', lang)}
+              className="w-full pl-10 pr-10 py-3 rounded-xl border border-white/15 bg-[#060914]/90 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 transition-colors"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Clear search"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </label>
+        </div>
+
+        {/* Quick Keyword Filter Bar */}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="text-[11px] font-semibold text-slate-400 mr-1">
+            {localizeText('Tezkor filtrlar:', lang)}
+          </span>
+          {QUICK_KEYWORDS.map((kw) => {
+            const active = query.toLowerCase() === kw.toLowerCase();
+            return (
+              <button
+                key={kw}
+                type="button"
+                onClick={() => applyKeyword(kw)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-mono-num font-semibold border transition-all cursor-pointer ${
+                  active
+                    ? 'border-pink-400/70 bg-pink-500/20 text-white'
+                    : 'border-white/10 bg-[#0C1224]/70 text-slate-300 hover:border-sky-400/45 hover:text-white'
+                }`}
+              >
+                #{kw}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Section Filter Tabs */}
@@ -73,8 +211,8 @@ export function TopicsView({
           onClick={() => setSecFilter('ALL')}
           className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
             secFilter === 'ALL'
-              ? 'bg-[#D4A843]/18 border-[#E8C56E]/45 text-[#E8C56E]'
-              : 'border-white/10 bg-[#0F1B2D]/50 text-slate-400 hover:text-slate-100'
+              ? 'bg-gradient-to-r from-[#F43F5E]/25 via-[#3B82F6]/25 to-[#10B981]/25 border-white/25 text-white'
+              : 'border-white/10 bg-[#0C1224]/60 text-slate-400 hover:text-slate-100'
           }`}
         >
           {t.topicsAllFilter}
@@ -86,8 +224,8 @@ export function TopicsView({
             onClick={() => setSecFilter(sec)}
             className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
               secFilter === sec
-                ? 'bg-[#D4A843]/18 border-[#E8C56E]/45 text-[#E8C56E]'
-                : 'border-white/10 bg-[#0F1B2D]/50 text-slate-400 hover:text-slate-100'
+                ? 'bg-white/10 border-white/25 text-white'
+                : 'border-white/10 bg-[#0C1224]/60 text-slate-400 hover:text-slate-100'
             }`}
           >
             {t.sections[sec]}
@@ -95,70 +233,166 @@ export function TopicsView({
         ))}
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="glass-surface rounded-2xl p-10 text-center text-slate-400 text-sm">
-          {t.topicsEmpty}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map((topic) => {
-            const { count, pct } = masteryMap[topic.id] ?? { count: 0, pct: 0 };
-            const sec = SECTIONS[topic.section];
-            return (
-              <div
-                key={topic.id}
-                className="glass-surface rounded-2xl p-5 flex flex-col justify-between transition-colors hover:border-[#60A5FA]/35"
+      {mode === 'subjects' ? (
+        filteredTopics.length === 0 ? (
+          <div className="glass-surface rounded-2xl p-10 text-center space-y-3">
+            <p className="text-slate-400 text-sm">{t.topicsEmpty}</p>
+            {questionMatches.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setMode('questions')}
+                className="btn-aurora-primary px-4 py-2 rounded-xl text-xs cursor-pointer"
               >
-                <div>
-                  <div className="flex items-center justify-between gap-2 text-xs mb-2">
-                    <span className="font-semibold" style={{ color: sec.color }}>
-                      {t.sections[topic.section]}
-                    </span>
-                    <span className="font-mono-num text-slate-400">
-                      {count.toLocaleString('en-US')} {t.topicsQuestions}
-                    </span>
+                {localizeText('Savollar ichidan ko‘rish', lang)} ({questionMatches.length})
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {filteredTopics.map((topic) => {
+              const { count, pct } = masteryMap[topic.id] ?? { count: 0, pct: 0 };
+              const sec = SECTIONS[topic.section];
+              return (
+                <div
+                  key={topic.id}
+                  className="glass-surface rounded-2xl p-5 flex flex-col justify-between transition-colors hover:border-sky-400/40"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 text-xs mb-2">
+                      <span className="font-semibold" style={{ color: sec.color }}>
+                        {t.sections[topic.section]}
+                      </span>
+                      <span className="font-mono-num text-slate-400">
+                        {count.toLocaleString('en-US')} {t.topicsQuestions}
+                      </span>
+                    </div>
+                    <h3 className="text-[16.5px] font-bold text-white mb-1.5">
+                      {localizeText(topic.id, lang)}
+                    </h3>
+                    <p className="text-[13px] text-slate-400 leading-relaxed mb-4">
+                      {localizeText(topic.desc, lang)}
+                    </p>
                   </div>
-                  <h3 className="text-[16.5px] font-bold text-white mb-1.5">
-                    {localizeText(topic.id, lang)}
-                  </h3>
-                  <p className="text-[13px] text-slate-400 leading-relaxed mb-4">
-                    {localizeText(topic.desc, lang)}
-                  </p>
-                </div>
 
-                <div>
-                  <div className="h-1.5 rounded-full bg-white/10 overflow-hidden mb-2">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#4A7C59] via-[#60A5FA] to-[#E8C56E] transition-all duration-500"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between text-xs text-slate-400 mb-3.5">
-                    <span>{t.topicsMastery}</span>
-                    <span className="font-mono-num font-semibold text-[#E8C56E]">{pct}%</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onPracticeTopic(topic.id)}
-                      className="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold btn-gold-primary cursor-pointer"
-                    >
-                      {t.topicsStartBtn}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setInfoTopic(topic)}
-                      title={t.topicsInfoBtn}
-                      aria-label={t.topicsInfoBtn}
-                      className="py-2.5 px-3 rounded-xl text-xs font-semibold border border-white/15 bg-[#0F1B2D]/60 text-slate-200 hover:border-[#E8C56E]/55 cursor-pointer"
-                    >
-                      <BookOpen className="w-4 h-4" />
-                    </button>
+                  <div>
+                    <div className="h-1.5 rounded-full bg-white/10 overflow-hidden mb-2">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#F43F5E] via-[#3B82F6] to-[#10B981] transition-all duration-500"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-slate-400 mb-3.5">
+                      <span>{t.topicsMastery}</span>
+                      <span className="font-mono-num font-semibold text-emerald-300">{pct}%</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onPracticeTopic(topic.id)}
+                        className="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold btn-aurora-primary cursor-pointer"
+                      >
+                        {t.topicsStartBtn}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setInfoTopic(topic)}
+                        title={t.topicsInfoBtn}
+                        aria-label={t.topicsInfoBtn}
+                        className="py-2.5 px-3 rounded-xl text-xs font-semibold border border-white/15 bg-[#0C1224]/70 text-slate-200 hover:border-sky-400/55 cursor-pointer"
+                      >
+                        <BookOpen className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+        )
+      ) : (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 px-1">
+            <span>
+              {localizeText('Topilgan savollar:', lang)}{' '}
+              <strong className="font-mono-num text-white">
+                {formatNumberSpaced(questionMatches.length)}
+              </strong>{' '}
+              {questionMatches.length > 40 ? localizeText('(dastlabki 40 tasi ko‘rsatilmoqda)', lang) : ''}
+            </span>
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="text-sky-300 hover:text-white cursor-pointer"
+              >
+                {localizeText('Filtrni tozalash', lang)}
+              </button>
+            )}
+          </div>
+
+          {questionMatches.length === 0 ? (
+            <div className="glass-surface rounded-2xl p-10 text-center text-slate-400 text-sm">
+              {t.topicsEmpty}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {questionMatches.slice(0, 40).map((item) => {
+                const sec = SECTIONS[item.section];
+                const shown = Boolean(revealedIds[item.id]);
+                return (
+                  <article
+                    key={item.id}
+                    className="glass-surface rounded-2xl p-5 flex flex-col justify-between gap-3 border border-white/10 hover:border-sky-400/35 transition-colors"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 text-[11px] mb-2">
+                        <span className="font-semibold" style={{ color: sec.color }}>
+                          {localizeText(item.topic, lang)}
+                        </span>
+                        <span className="font-mono-num text-slate-500">{item.id}</span>
+                      </div>
+                      <h3 className="text-sm sm:text-[15px] font-semibold text-white leading-snug mb-3">
+                        {localizeText(item.text, lang)}
+                      </h3>
+
+                      {shown ? (
+                        <div className="rounded-xl p-3 border border-emerald-400/35 bg-emerald-500/[0.08] space-y-1.5">
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-300">
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>{localizeText(item.answer, lang)}</span>
+                          </div>
+                          {item.explanation && (
+                            <p className="text-[11.5px] text-slate-300 leading-relaxed">
+                              {localizeText(item.explanation, lang)}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => toggleReveal(item.id)}
+                          className="w-full py-2 px-3 rounded-xl border border-dashed border-white/20 bg-[#060914]/55 text-xs font-semibold text-sky-300 hover:border-sky-400/60 hover:text-white transition-colors cursor-pointer"
+                        >
+                          {localizeText('Javobni ko‘rsatish', lang)}
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.06] text-[11px]">
+                      <span className="text-slate-500 truncate">{item.source}</span>
+                      <button
+                        type="button"
+                        onClick={() => onPracticeTopic(item.topic)}
+                        className="font-semibold text-pink-300 hover:text-white whitespace-nowrap cursor-pointer"
+                      >
+                        {localizeText('Shu fanda mashq →', lang)}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -191,8 +425,8 @@ export function TopicsView({
             <p className="text-xs text-slate-400 mb-4 leading-relaxed">
               {localizeText(infoTopic.factSummary, lang)}
             </p>
-            <div className="rounded-xl p-4 border border-[#E8C56E]/35 bg-[#D4A843]/[0.08] mb-5">
-              <strong className="block text-xs font-bold text-[#E8C56E] mb-2">
+            <div className="rounded-xl p-4 border border-emerald-400/35 bg-emerald-500/[0.08] mb-5">
+              <strong className="block text-xs font-bold text-emerald-300 mb-2">
                 {t.encFactsTitle}
               </strong>
               <ul className="list-disc pl-5 space-y-1 text-sm text-slate-100">
@@ -208,7 +442,7 @@ export function TopicsView({
                 setInfoTopic(null);
                 onPracticeTopic(id);
               }}
-              className="w-full btn-gold-primary py-2.5 rounded-xl text-xs cursor-pointer"
+              className="w-full btn-aurora-primary py-2.5 rounded-xl text-xs cursor-pointer"
             >
               {t.encPracticeBtn}
             </button>

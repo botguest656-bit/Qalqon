@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { localizeText, type FullTranslations } from '../data/i18n';
 import { BLUEPRINTS, SECTION_ORDER, SECTIONS } from '../data/seed';
 import type { LangCode, Question, TicketSplitMode } from '../types/qalqon';
-import { buildNumberedTicket100, getSplitDurationMinutes } from '../utils/qalqonLogic';
+import { buildNumberedTicket50 } from '../utils/qalqonLogic';
 
 interface TicketsViewProps {
   t: FullTranslations;
@@ -28,7 +28,7 @@ export function TicketsView({
   approvedCount,
   onLaunchNumberedTicket,
 }: TicketsViewProps) {
-  const [splitMode, setSplitMode] = useState<TicketSplitMode>('full100');
+  const [splitMode, setSplitMode] = useState<TicketSplitMode>('full50');
   const [rangeIdx, setRangeIdx] = useState(0);
   const [searchNum, setSearchNum] = useState('');
   const [printable, setPrintable] = useState<{
@@ -38,8 +38,8 @@ export function TicketsView({
     items: Question[];
   } | null>(null);
 
-  const bp = BLUEPRINTS.Q100;
-  const mins = getSplitDurationMinutes(splitMode);
+  const bp = BLUEPRINTS.Q50;
+  const mins = splitMode === 'full50' ? 50 : 25;
 
   const ticketNumbers = (() => {
     const trimmed = searchNum.trim();
@@ -57,7 +57,7 @@ export function TicketsView({
   })();
 
   const handlePrintPreview = (num: number, part = 1) => {
-    const items = buildNumberedTicket100(questions, num, splitMode, part);
+    const items = buildNumberedTicket50(questions, num, splitMode, part);
     setPrintable({ num, splitMode, part, items });
     window.setTimeout(() => {
       document.getElementById('printable-ticket-section')?.scrollIntoView({ behavior: 'smooth' });
@@ -72,12 +72,11 @@ export function TicketsView({
           <p className="text-sm text-slate-400 mt-1.5 max-w-[700px]">{t.ticketsDesc}</p>
         </div>
 
-        {/* Split Mode Selector */}
-        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#0F1B2D]/75 border border-white/10 shrink-0 flex-wrap">
+        {/* Split Mode Selector (1×50 or 2×25) */}
+        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#0C1224]/85 border border-white/10 shrink-0 flex-wrap">
           {(
             [
-              { id: 'full100', label: t.ticketsSplit100 },
-              { id: 'split50', label: t.ticketsSplit50 },
+              { id: 'full50', label: t.ticketsSplit50 },
               { id: 'split25', label: t.ticketsSplit25 },
             ] as { id: TicketSplitMode; label: string }[]
           ).map((f) => (
@@ -85,9 +84,9 @@ export function TicketsView({
               key={f.id}
               type="button"
               onClick={() => setSplitMode(f.id)}
-              className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                 splitMode === f.id
-                  ? 'bg-[#D4A843]/22 text-[#E8C56E]'
+                  ? 'bg-gradient-to-r from-[#F43F5E]/30 via-[#3B82F6]/30 to-[#10B981]/30 text-white border border-white/15'
                   : 'text-slate-400 hover:text-slate-100'
               }`}
             >
@@ -101,7 +100,7 @@ export function TicketsView({
       <div className="glass-surface rounded-2xl p-5 mb-6 no-print">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <strong className="text-base text-white">{t.ticketsBlueprintTitle}</strong>
-          <span className="text-xs font-semibold text-[#86EFAC] font-mono-num">
+          <span className="text-xs font-semibold text-emerald-300 font-mono-num">
             {approvedCount.toLocaleString('en-US')} {t.ticketsBaseLabel}
           </span>
         </div>
@@ -112,8 +111,8 @@ export function TicketsView({
               key={sec}
               className="rounded-xl p-3 border"
               style={{
-                borderColor: `${SECTIONS[sec].color}44`,
-                backgroundColor: `${SECTIONS[sec].color}12`,
+                borderColor: `${SECTIONS[sec].color}50`,
+                backgroundColor: `${SECTIONS[sec].color}14`,
               }}
             >
               <div className="text-xs font-semibold truncate" style={{ color: SECTIONS[sec].color }}>
@@ -140,8 +139,8 @@ export function TicketsView({
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-mono-num font-semibold border cursor-pointer transition-colors ${
                 !searchNum && rangeIdx === i
-                  ? 'bg-[#D4A843]/20 border-[#E8C56E]/45 text-[#E8C56E]'
-                  : 'border-white/10 bg-[#0F1B2D]/50 text-slate-400 hover:text-slate-100'
+                  ? 'bg-sky-500/20 border-sky-400/50 text-sky-200'
+                  : 'border-white/10 bg-[#0C1224]/60 text-slate-400 hover:text-slate-100'
               }`}
             >
               {s}–{e}
@@ -157,7 +156,7 @@ export function TicketsView({
             value={searchNum}
             onChange={(e) => setSearchNum(e.target.value)}
             placeholder={t.ticketsSearch}
-            className="w-full pl-9 pr-3 py-2 rounded-xl border border-white/15 bg-[#070B14]/75 text-xs text-slate-100 placeholder:text-slate-500"
+            className="w-full pl-9 pr-3 py-2 rounded-xl border border-white/15 bg-[#060914]/80 text-xs text-slate-100 placeholder:text-slate-500"
           />
         </label>
       </div>
@@ -165,25 +164,25 @@ export function TicketsView({
       {/* Ticket Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 no-print">
         {ticketNumbers.map((num) => (
-          <div key={num} className="glass-surface rounded-2xl p-4 flex flex-col justify-between">
+          <div key={num} className="glass-surface rounded-2xl p-4 flex flex-col justify-between hover:border-sky-400/35 transition-colors">
             <div>
               <div className="flex items-center justify-between text-xs mb-2">
-                <span className="font-bold text-[#E8C56E]">Bilet №{num}</span>
+                <span className="font-bold aurora-gradient-text">Bilet №{num}</span>
                 <span className="font-mono-num text-slate-400">
-                  100 Q · {mins} min
+                  50 Q · {mins} min
                 </span>
               </div>
               <p className="text-[12px] text-slate-400 mb-4 leading-relaxed">
-                40 {t.sections.COMBAT.split(' ')[0]} · 20 {t.sections.SPIRITUAL.split(' ')[0]} · 20 {t.sections.LOGIC.split(' ')[0]} · 10 M · 10 F
+                20 {t.sections.COMBAT.split(' ')[0]} · 10 {t.sections.SPIRITUAL.split(' ')[0]} · 10 {t.sections.LOGIC.split(' ')[0]} · 5 M · 5 F
               </p>
             </div>
 
-            {splitMode === 'full100' && (
+            {splitMode === 'full50' ? (
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => onLaunchNumberedTicket(num, 'full100', 1)}
-                  className="flex-1 btn-gold-primary py-2 rounded-lg text-xs cursor-pointer"
+                  onClick={() => onLaunchNumberedTicket(num, 'full50', 1)}
+                  className="flex-1 btn-aurora-primary py-2 rounded-lg text-xs cursor-pointer"
                 >
                   {t.ticketsStartFull}
                 </button>
@@ -192,48 +191,27 @@ export function TicketsView({
                   onClick={() => handlePrintPreview(num, 1)}
                   aria-label={t.ticketsPrint}
                   title={t.ticketsPrint}
-                  className="px-2.5 py-2 rounded-lg border border-white/15 bg-[#0F1B2D]/60 text-slate-200 hover:border-[#E8C56E]/55 cursor-pointer"
+                  className="px-2.5 py-2 rounded-lg border border-white/15 bg-[#0C1224]/70 text-slate-200 hover:border-emerald-400/55 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                 </button>
               </div>
-            )}
-
-            {splitMode === 'split50' && (
+            ) : (
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => onLaunchNumberedTicket(num, 'split50', 1)}
-                  className="btn-gold-primary py-2 rounded-lg text-xs cursor-pointer"
+                  onClick={() => onLaunchNumberedTicket(num, 'split25', 1)}
+                  className="btn-aurora-primary py-2 rounded-lg text-xs cursor-pointer"
                 >
-                  {t.ticketsPart} 1 (1–50)
+                  {t.ticketsPart} 1 (1–25)
                 </button>
                 <button
                   type="button"
-                  onClick={() => onLaunchNumberedTicket(num, 'split50', 2)}
-                  className="py-2 rounded-lg text-xs font-semibold border border-white/15 bg-[#0F1B2D]/70 text-slate-100 hover:border-[#E8C56E]/55 cursor-pointer"
+                  onClick={() => onLaunchNumberedTicket(num, 'split25', 2)}
+                  className="py-2 rounded-lg text-xs font-semibold border border-white/15 bg-[#0C1224]/75 text-slate-100 hover:border-sky-400/55 cursor-pointer"
                 >
-                  {t.ticketsPart} 2 (51–100)
+                  {t.ticketsPart} 2 (26–50)
                 </button>
-              </div>
-            )}
-
-            {splitMode === 'split25' && (
-              <div className="grid grid-cols-2 gap-1.5">
-                {[1, 2, 3, 4].map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => onLaunchNumberedTicket(num, 'split25', p)}
-                    className={`py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer ${
-                      p === 1
-                        ? 'btn-gold-primary'
-                        : 'border border-white/15 bg-[#0F1B2D]/70 text-slate-200 hover:border-[#E8C56E]/55'
-                    }`}
-                  >
-                    {t.ticketsPart} {p} ({(p - 1) * 25 + 1}–{p * 25})
-                  </button>
-                ))}
               </div>
             )}
           </div>
@@ -257,7 +235,7 @@ export function TicketsView({
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="btn-gold-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs cursor-pointer"
+                className="btn-aurora-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
                 {t.ticketsPrintBtn}
@@ -277,7 +255,7 @@ export function TicketsView({
               <li key={`${q.id}-${idx}`} className="leading-relaxed">
                 <strong className="font-semibold">[{t.sections[q.section]}]</strong>{' '}
                 {localizeText(q.text, lang)}
-                <div className="text-[#86EFAC] print-answer text-xs mt-0.5 font-medium">
+                <div className="text-emerald-300 print-answer text-xs mt-0.5 font-medium">
                   {localizeText(q.answer, lang)}
                 </div>
               </li>

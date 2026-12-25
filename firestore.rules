@@ -20,7 +20,7 @@ service cloud.firestore {
       return request.auth != null;
     }
     function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && request.auth.token.email != null;
     }
     function isOwner() {
       return isVerified() && request.auth.token.email.lower() == 'botguest656@gmail.com';
@@ -54,30 +54,39 @@ service cloud.firestore {
 
     function isValidAdminMember(d) {
       return d.keys().hasAll(['email', 'name', 'role', 'addedBy', 'createdAt'])
-        && d.keys().hasOnly(['email', 'name', 'role', 'addedBy', 'createdAt'])
+        && d.keys().hasOnly(['email', 'name', 'role', 'rank', 'unit', 'position', 'addedBy', 'createdAt'])
         && d.email is string && d.email.size() >= 3 && d.email.size() <= 180
         && d.name is string && d.name.size() >= 1 && d.name.size() <= 120
         && d.role == 'ADMIN'
+        && (!('rank' in d) || (d.rank is string && d.rank.size() <= 80))
+        && (!('unit' in d) || (d.unit is string && d.unit.size() <= 160))
+        && (!('position' in d) || (d.position is string && d.position.size() <= 120))
         && d.addedBy is string && d.addedBy.size() >= 3 && d.addedBy.size() <= 180
         && d.createdAt == request.time;
     }
 
     function isValidApprovedUser(d) {
       return d.keys().hasAll(['email', 'name', 'addedBy', 'createdAt'])
-        && d.keys().hasOnly(['email', 'name', 'unit', 'addedBy', 'createdAt'])
+        && d.keys().hasOnly(['email', 'name', 'unit', 'rank', 'position', 'addedBy', 'createdAt'])
         && d.email is string && d.email.size() >= 3 && d.email.size() <= 180
         && d.name is string && d.name.size() >= 1 && d.name.size() <= 120
         && (!('unit' in d) || (d.unit is string && d.unit.size() <= 160))
+        && (!('rank' in d) || (d.rank is string && d.rank.size() <= 80))
+        && (!('position' in d) || (d.position is string && d.position.size() <= 120))
         && d.addedBy is string && d.addedBy.size() >= 3 && d.addedBy.size() <= 180
         && d.createdAt == request.time;
     }
 
     function isValidAccessRequest(d) {
       return d.keys().hasAll(['email', 'fullName', 'status', 'createdAt'])
-        && d.keys().hasOnly(['email', 'fullName', 'unit', 'message', 'status', 'createdAt'])
+        && d.keys().hasOnly(['email', 'fullName', 'unit', 'militaryUnit', 'militaryRank', 'position', 'requestType', 'message', 'status', 'createdAt'])
         && d.email is string && d.email.size() >= 3 && d.email.size() <= 180
         && d.fullName is string && d.fullName.size() >= 2 && d.fullName.size() <= 120
         && (!('unit' in d) || (d.unit is string && d.unit.size() <= 160))
+        && (!('militaryUnit' in d) || (d.militaryUnit is string && d.militaryUnit.size() <= 160))
+        && (!('militaryRank' in d) || (d.militaryRank is string && d.militaryRank.size() <= 80))
+        && (!('position' in d) || (d.position is string && d.position.size() <= 120))
+        && (!('requestType' in d) || (d.requestType in ['USER', 'ADMIN']))
         && (!('message' in d) || (d.message is string && d.message.size() <= 600))
         && d.status in ['pending', 'approved', 'rejected']
         && d.createdAt == request.time;
@@ -136,7 +145,7 @@ service cloud.firestore {
       allow list: if isOwner();
       allow create: if isValidId(adminId) && isOwner() && isValidAdminMember(incoming());
       allow update: if isValidId(adminId) && isOwner() && isValidAdminMember(incoming())
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'rank', 'unit', 'position']);
       allow delete: if isValidId(adminId) && isOwner();
     }
 
@@ -146,7 +155,7 @@ service cloud.firestore {
       allow list: if isOwner();
       allow create: if isValidId(userEmailKey) && isOwner() && isValidApprovedUser(incoming());
       allow update: if isValidId(userEmailKey) && isOwner() && isValidApprovedUser(incoming())
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'unit']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'unit', 'rank', 'position']);
       allow delete: if isValidId(userEmailKey) && isOwner();
     }
 

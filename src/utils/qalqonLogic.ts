@@ -1,334 +1,461 @@
 import {
+  ALL_TOPICS,
   BLUEPRINTS,
-  RANKS,
-  RECONCILIATION_REPORT,
-  SECTION_ORDER,
+  MAX_ADMINS,
+  OFFICER_RANKS,
+  OWNER_EMAIL,
   SECTIONS,
-  STORAGE_KEY,
-  createInitialState,
+  SECTION_ORDER,
 } from '../data/seed';
 import type {
   AdminMember,
-  AppState,
   ExamHistoryEntry,
   Question,
-  ReconciliationRow,
   SectionKey,
   TicketFormat,
   TicketSplitMode,
   UserRole,
 } from '../types/qalqon';
 
-export function getApprovedQuestions(questions: Question[]): Question[] {
-  return questions.filter((q) => q.status === 'approved');
+export function isOwnerEmail(email?: string | null): boolean {
+  return Boolean(email && email.trim().toLowerCase() === OWNER_EMAIL.toLowerCase());
 }
 
-export function getPendingQuestions(questions: Question[]): Question[] {
-  return questions.filter((q) => q.status === 'pending');
-}
-
-export function applyGuestLimit(items: Question[], role: UserRole): { pool: Question[]; truncated: boolean } {
-  if (role === 'GUEST' && items.length > 10) {
-    return { pool: items.slice(0, 10), truncated: true };
-  }
-  return { pool: items, truncated: false };
+export function isAdminEmail(email: string | null | undefined, admins: AdminMember[]): boolean {
+  if (!email) return false;
+  const norm = email.trim().toLowerCase();
+  return admins.some((a) => a.email.trim().toLowerCase() === norm);
 }
 
 /**
- * Legacy blueprint helper for custom/quick tickets.
+ * Only junior officers (Leytenant) and above are eligible for Admin access.
  */
-export function buildTicketItems(questions: Question[], format: TicketFormat): Question[] {
-  const bp = BLUEPRINTS[format];
-  const approved = getApprovedQuestions(questions);
-  const ordered: Question[] = [];
-
-  for (const sec of SECTION_ORDER) {
-    const secPool = approved.filter((q) => q.section === sec);
-    const need = bp[sec];
-    if (secPool.length === 0) continue;
-    for (let i = 0; i < need; i++) {
-      ordered.push(secPool[i % secPool.length]);
-    }
-  }
-
-  return ordered;
+export function isOfficerRank(rank?: string | null): boolean {
+  if (!rank) return false;
+  const norm = rank.trim().toLowerCase();
+  return OFFICER_RANKS.some((r) => r.toLowerCase() === norm);
 }
 
-/**
- * Builds the exact 100-question Ticket #1..#100 with zero overlap across tickets
- * using strict proportions: 40 Combat, 20 Spiritual, 20 Logic, 10 Math, 10 Physics.
- * Supports splitting into:
- * - full100: all 100 questions (part=1)
- * - split50: part 1 (#1-50) or part 2 (#51-100)
- * - split25: part 1 (#1-25), part 2 (#26-50), part 3 (#51-75), part 4 (#76-100)
- */
-export function buildNumberedTicket100(
-  questions: Question[],
-  ticketNum: number,
-  splitMode: TicketSplitMode = 'full100',
-  part = 1
-): Question[] {
-  const clampedTicket = Math.max(1, Math.min(100, Math.floor(ticketNum)));
-  const zeroIdx = clampedTicket - 1;
-  const approved = getApprovedQuestions(questions);
-  const bp = BLUEPRINTS.Q100;
-
-  const full100: Question[] = [];
-  for (const sec of SECTION_ORDER) {
-    const secPool = approved.filter((q) => q.section === sec);
-    const need = bp[sec];
-    if (secPool.length === 0) continue;
-    const start = (zeroIdx * need) % secPool.length;
-    for (let i = 0; i < need; i++) {
-      full100.push(secPool[(start + i) % secPool.length]);
-    }
-  }
-
-  if (splitMode === 'split50') {
-    const p = part === 2 ? 1 : 0;
-    return full100.slice(p * 50, (p + 1) * 50);
-  }
-  if (splitMode === 'split25') {
-    const p = Math.max(0, Math.min(3, part - 1));
-    return full100.slice(p * 25, (p + 1) * 25);
-  }
-  return full100;
+export function resolveActualRole(
+  email: string | null | undefined,
+  admins: AdminMember[],
+  isApprovedRegularUser = false,
+): UserRole {
+  if (isOwnerEmail(email)) return 'OWNER';
+  if (isAdminEmail(email, admins)) return 'ADMIN';
+  if (email && isApprovedRegularUser) return 'USER';
+  return 'GUEST';
 }
 
-export function getTicketDurationMinutes(format: TicketFormat): number {
-  if (format === 'Q100') return 90;
-  if (format === 'Q50') return 45;
-  return 25;
+export function resolveEffectiveRole(actualRole: UserRole, previewRole: UserRole | null): UserRole {
+  if (actualRole === 'OWNER' && previewRole) {
+    return previewRole;
+  }
+  return actualRole;
 }
 
-export function getSplitDurationMinutes(splitMode: TicketSplitMode): number {
-  if (splitMode === 'split50') return 45;
-  if (splitMode === 'split25') return 25;
-  return 90;
+export function canAddAdmin(admins: AdminMember[]): boolean {
+  return admins.length < MAX_ADMINS;
 }
 
-export function formatTime(seconds: number): string {
-  const clamped = Math.max(0, Math.floor(seconds));
-  const m = String(Math.floor(clamped / 60)).padStart(2, '0');
-  const s = String(clamped % 60).padStart(2, '0');
+export function canAccessAdmin(role: UserRole): boolean {
+  return role === 'OWNER' || role === 'ADMIN';
+}
+
+export function canManageAdmins(actualRole: UserRole): boolean {
+  return actualRole === 'OWNER';
+}
+
+export function emailToDocId(email: string): string {
+  return email.trim().toLowerCase().replace(/[@.]/g, '_');
+}
+
+export function shuffleArray<T>(list: T[]): T[] {
+  const arr = [...list];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+export function formatTime(sec: number): string {
+  const safe = Math.max(0, Math.floor(sec));
+  const m = String(Math.floor(safe / 60)).padStart(2, '0');
+  const s = String(safe % 60).padStart(2, '0');
   return `${m}:${s}`;
 }
 
-export interface ExamResultSummary {
+export function formatNumberSpaced(n: number): string {
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
+
+export function buildBalancedTicket(
+  approvedQuestions: Question[],
+  format: TicketFormat,
+  shuffle = true,
+): Question[] {
+  const blueprint = BLUEPRINTS[format];
+  const bySec: Record<SectionKey, Question[]> = {
+    COMBAT: [],
+    SPIRITUAL: [],
+    LOGIC: [],
+    MATH: [],
+    PHYSICS: [],
+  };
+  for (const q of approvedQuestions) {
+    if (bySec[q.section]) bySec[q.section].push(q);
+  }
+  const result: Question[] = [];
+  for (const sec of SECTION_ORDER) {
+    const pool = shuffle ? shuffleArray(bySec[sec]) : bySec[sec];
+    result.push(...pool.slice(0, blueprint[sec]));
+  }
+  return result;
+}
+
+/**
+ * Deterministic 100 tickets × 50 questions across the 5,000-question bank.
+ * Strictly sequential by section order: COMBAT (20) -> SPIRITUAL (10) -> LOGIC (10) -> MATH (5) -> PHYSICS (5).
+ * Can be studied as a full 50-question ticket (`full50`) or split into 2 halves (`split25`, part 1 or 2).
+ */
+export function buildNumberedTicket50(
+  approvedQuestions: Question[],
+  ticketNumber: number,
+  splitMode: TicketSplitMode = 'full50',
+  part = 1,
+): Question[] {
+  const blueprint = BLUEPRINTS.Q50;
+  const idx0 = Math.max(0, Math.min(99, ticketNumber - 1));
+  const bySec: Record<SectionKey, Question[]> = {
+    COMBAT: [],
+    SPIRITUAL: [],
+    LOGIC: [],
+    MATH: [],
+    PHYSICS: [],
+  };
+  for (const q of approvedQuestions) {
+    if (bySec[q.section]) bySec[q.section].push(q);
+  }
+
+  const full50: Question[] = [];
+  for (const sec of SECTION_ORDER) {
+    const count = blueprint[sec];
+    const pool = bySec[sec];
+    if (pool.length === 0) continue;
+    const start = (idx0 * count) % Math.max(1, pool.length);
+    for (let i = 0; i < count; i++) {
+      full50.push(pool[(start + i) % pool.length]);
+    }
+  }
+
+  if (splitMode === 'full50') return full50;
+
+  const p = Math.max(0, Math.min(1, part - 1));
+  return full50.slice(p * 25, (p + 1) * 25);
+}
+
+/**
+ * Official 100-question randomized exam simulator:
+ * pulls 100 unique questions randomly across the entire bank (weighted cleanly across sections)
+ * AND shuffles each question's A/B/C/D options randomly.
+ */
+export function buildShuffledExam100(approvedQuestions: Question[]): Question[] {
+  const target = Math.min(100, approvedQuestions.length);
+  const picked = shuffleArray(approvedQuestions).slice(0, target);
+  return picked.map((q) => ({
+    ...q,
+    options: shuffleArray(q.options),
+  }));
+}
+
+export function buildWeakAreaQuiz(
+  approvedQuestions: Question[],
+  mistakeIds: string[],
+  maxCount = 20,
+): Question[] {
+  const set = new Set(mistakeIds);
+  const weak = approvedQuestions.filter((q) => set.has(q.id));
+  if (weak.length >= 6) return shuffleArray(weak).slice(0, maxCount);
+  const fallback = approvedQuestions.filter((q) => !set.has(q.id));
+  return shuffleArray([...weak, ...shuffleArray(fallback).slice(0, Math.max(0, 12 - weak.length))]);
+}
+
+export function calculateExamScore(
+  items: Question[],
+  answers: Record<number, string>,
+): {
   correct: number;
   total: number;
   pct: number;
-  passed: boolean;
-  xpEarned: number;
-  breakdown: Partial<Record<SectionKey, { c: number; t: number }>>;
-  wrongItems: Question[];
-}
-
-export function computeExamResults(
-  items: Question[],
-  answers: Record<number, string>
-): ExamResultSummary {
+  sections: Partial<Record<SectionKey, { c: number; t: number }>>;
+  topics: Record<string, { c: number; t: number }>;
+  wrongIds: string[];
+  correctIds: string[];
+} {
   let correct = 0;
-  const breakdown: Partial<Record<SectionKey, { c: number; t: number }>> = {};
-  const wrongItems: Question[] = [];
+  const sections: Partial<Record<SectionKey, { c: number; t: number }>> = {};
+  const topics: Record<string, { c: number; t: number }> = {};
+  const wrongIds: string[] = [];
+  const correctIds: string[] = [];
 
   items.forEach((q, idx) => {
-    const entry = breakdown[q.section] ?? { c: 0, t: 0 };
-    entry.t += 1;
+    if (!sections[q.section]) sections[q.section] = { c: 0, t: 0 };
+    sections[q.section]!.t += 1;
+
+    if (!topics[q.topic]) topics[q.topic] = { c: 0, t: 0 };
+    topics[q.topic].t += 1;
+
     if (answers[idx] === q.answer) {
       correct += 1;
-      entry.c += 1;
+      sections[q.section]!.c += 1;
+      topics[q.topic].c += 1;
+      correctIds.push(q.id);
     } else {
-      wrongItems.push(q);
+      wrongIds.push(q.id);
     }
-    breakdown[q.section] = entry;
   });
 
   const total = items.length;
   const pct = total > 0 ? Math.round((correct / total) * 100) : 0;
-  const passed = pct >= 70;
-  const xpEarned = correct * 10 + (passed ? 50 : 10);
-
-  return { correct, total, pct, passed, xpEarned, breakdown, wrongItems };
+  return { correct, total, pct, sections, topics, wrongIds, correctIds };
 }
 
-export function computeTopicMastery(
-  approved: Question[],
-  mistakes: string[],
-  topicId: string
-): { count: number; pct: number } {
-  const items = approved.filter((q) => q.topic === topicId);
-  if (items.length === 0) return { count: 0, pct: 0 };
-  const wrongInTopic = items.filter((q) => mistakes.includes(q.id)).length;
-  const pct = Math.max(25, Math.round(((items.length - wrongInTopic) / items.length) * 100));
-  return { count: items.length, pct };
-}
-
-export interface DashboardStats {
-  avgPct: number;
-  sectionStats: Record<SectionKey, { c: number; t: number; pct: number }>;
-  weakestSections: { section: SectionKey; label: string; pct: number }[];
-  trendData: { name: string; pct: number; score: string }[];
-  barData: { section: SectionKey; name: string; pct: number; color: string }[];
-}
-
-export function computeDashboardStats(history: ExamHistoryEntry[]): DashboardStats {
-  const avgPct =
-    history.length > 0
-      ? Math.round(history.reduce((sum, h) => sum + h.pct, 0) / history.length)
-      : 0;
-
-  const raw: Record<SectionKey, { c: number; t: number }> = {
+export function computeDashboardStats(history: ExamHistoryEntry[]) {
+  const secTotals: Record<SectionKey, { c: number; t: number }> = {
     COMBAT: { c: 0, t: 0 },
     SPIRITUAL: { c: 0, t: 0 },
     LOGIC: { c: 0, t: 0 },
     MATH: { c: 0, t: 0 },
     PHYSICS: { c: 0, t: 0 },
   };
+  const topicTotals: Record<string, { c: number; t: number }> = {};
+  for (const t of ALL_TOPICS) {
+    topicTotals[t.id] = { c: 0, t: 0 };
+  }
 
-  history.forEach((h) => {
-    SECTION_ORDER.forEach((sec) => {
-      const d = h.sections?.[sec];
-      if (d) {
-        raw[sec].c += d.c;
-        raw[sec].t += d.t;
+  for (const h of history) {
+    for (const sec of SECTION_ORDER) {
+      const entry = h.sections?.[sec];
+      if (entry) {
+        secTotals[sec].c += entry.c;
+        secTotals[sec].t += entry.t;
       }
-    });
+    }
+    if (h.topics) {
+      for (const [tKey, val] of Object.entries(h.topics)) {
+        if (!topicTotals[tKey]) topicTotals[tKey] = { c: 0, t: 0 };
+        topicTotals[tKey].c += val.c;
+        topicTotals[tKey].t += val.t;
+      }
+    }
+  }
+
+  const sectionData = SECTION_ORDER.map((sec) => {
+    const { c, t } = secTotals[sec];
+    const pct = t > 0 ? Math.round((c / t) * 100) : 0;
+    return {
+      key: sec,
+      label: SECTIONS[sec].label,
+      shortLabel: SECTIONS[sec].label.split(' ')[0],
+      correct: c,
+      total: t,
+      pct,
+      color: SECTIONS[sec].color,
+    };
   });
 
-  const sectionStats = SECTION_ORDER.reduce((acc, sec) => {
-    const { c, t } = raw[sec];
-    acc[sec] = { c, t, pct: t > 0 ? Math.round((c / t) * 100) : 0 };
-    return acc;
-  }, {} as Record<SectionKey, { c: number; t: number; pct: number }>);
+  // Radar chart across ALL 24 subjects (uses actual topic results, falls back to section accuracy or 0 when unattempted)
+  const shortName = (id: string) => {
+    const clean = id
+      .replace(' tayyorgarligi', '')
+      .replace(' va huquq', '')
+      .replace(' va transport', '')
+      .replace(' va taʼminot', '')
+      .replace(' va intizom', '')
+      .replace(' va içki xizmat', '')
+      .replace(' tayyorgarlik', '')
+      .replace(' savollar', '')
+      .replace(' asoslari', '')
+      .replace(' qoidalari', '')
+      .replace('Maʼnaviy-maʼrifiy', 'Maʼnaviyat')
+      .replace('Havo hujumidan mudofaa', 'HHM');
+    return clean.length > 13 ? `${clean.slice(0, 12)}…` : clean;
+  };
 
-  const weakestSections = SECTION_ORDER.map((sec) => ({
-    section: sec,
-    label: SECTIONS[sec].label,
-    pct: sectionStats[sec].pct,
-  }))
-    .sort((a, b) => a.pct - b.pct)
-    .slice(0, 3);
+  const radarData = ALL_TOPICS.map((topic) => {
+    const stat = topicTotals[topic.id];
+    const secStat = secTotals[topic.section];
+    const pct =
+      stat && stat.t > 0
+        ? Math.round((stat.c / stat.t) * 100)
+        : secStat.t > 0
+          ? Math.round((secStat.c / secStat.t) * 100)
+          : 0;
+    return {
+      subject: shortName(topic.id),
+      fullName: topic.id,
+      section: topic.section,
+      score: pct,
+      attempted: stat?.t ?? 0,
+      fullMark: 100,
+    };
+  });
 
-  const chronological = [...history].reverse().slice(-12);
-  const trendData = chronological.map((h, i) => ({
-    name: h.date.slice(5) || `#${i + 1}`,
+  const timelineData = history.map((h, i) => ({
+    index: i + 1,
+    attempt: `#${i + 1}`,
+    date: h.date.slice(5, 16).replace('T', ' '),
+    mode: h.mode,
     pct: h.pct,
-    score: `${h.score}/${h.total}`,
+    score: h.score,
+    total: h.total,
   }));
 
-  const barData = SECTION_ORDER.map((sec) => ({
-    section: sec,
-    name: SECTIONS[sec].label,
-    pct: sectionStats[sec].pct,
-    color: SECTIONS[sec].color,
-  }));
+  const avgPct =
+    history.length > 0
+      ? Math.round(history.reduce((acc, h) => acc + h.pct, 0) / history.length)
+      : 0;
+  const bestPct = history.length > 0 ? Math.max(...history.map((h) => h.pct)) : 0;
 
-  return { avgPct, sectionStats, weakestSections, trendData, barData };
-}
+  const latestExam = history.length > 0 ? history[0] : null;
+  const totalExams = history.length;
+  const totalQuestionsAnswered = history.reduce((acc, h) => acc + (h.total || 0), 0);
+  const passedCount = history.filter((h) => h.pct >= 70).length;
+  const deltaVsAvg = latestExam ? latestExam.pct - avgPct : 0;
 
-export function getRankFromXp(xp: number): { level: number; rank: string; progressPct: number } {
-  const level = Math.floor(Math.max(0, xp) / 200) + 1;
-  const rank = RANKS[Math.min(RANKS.length - 1, level - 1)];
-  const progressPct = (Math.max(0, xp) % 200) / 2;
-  return { level, rank, progressPct };
-}
+  // Time distribution across history (using actual recorded durationSec / sectionTime when available)
+  const secTimeAccum: Record<SectionKey, { sec: number; q: number }> = {
+    COMBAT: { sec: 0, q: 0 },
+    SPIRITUAL: { sec: 0, q: 0 },
+    LOGIC: { sec: 0, q: 0 },
+    MATH: { sec: 0, q: 0 },
+    PHYSICS: { sec: 0, q: 0 },
+  };
+  let totalDurationSec = 0;
+  let timedQuestions = 0;
 
-export function canAddAdmin(admins: AdminMember[]): boolean {
-  // Owner can freely manage admins (capped at generous safety limit of 25)
-  return admins.length < 25;
-}
-
-export function generateReconciliationCsv(rows: ReconciliationRow[] = RECONCILIATION_REPORT): string {
-  const header = 'Klaster,Variantlar,Kanonik Javob,Daraja,Sabab';
-  const body = rows.map((r) =>
-    [r.cluster, r.variants, r.chosen, r.tier, r.reason]
-      .map((v) => `"${String(v).replace(/"/g, '""')}"`)
-      .join(',')
-  );
-  return [header, ...body].join('\n');
-}
-
-export function loadPersistedState(): AppState {
-  if (typeof window === 'undefined') return createInitialState();
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<AppState>;
-      const fallback = createInitialState();
-      return {
-        ...fallback,
-        ...parsed,
-        customQuestions: Array.isArray(parsed.customQuestions) ? parsed.customQuestions : [],
-        moderatedOverrides:
-          parsed.moderatedOverrides && typeof parsed.moderatedOverrides === 'object'
-            ? parsed.moderatedOverrides
-            : {},
-        admins: Array.isArray(parsed.admins) ? parsed.admins : [],
-        history: Array.isArray(parsed.history) ? parsed.history : fallback.history,
-        audit: Array.isArray(parsed.audit) ? parsed.audit : fallback.audit,
-        reports: Array.isArray(parsed.reports) ? parsed.reports : fallback.reports,
-        bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : fallback.bookmarks,
-        mistakes: Array.isArray(parsed.mistakes) ? parsed.mistakes : fallback.mistakes,
-        notes: parsed.notes && typeof parsed.notes === 'object' ? parsed.notes : fallback.notes,
-        srs: parsed.srs && typeof parsed.srs === 'object' ? parsed.srs : fallback.srs,
-      };
+  for (const h of history) {
+    if (typeof h.durationSec === 'number' && h.durationSec > 0) {
+      totalDurationSec += h.durationSec;
+      timedQuestions += h.total || 0;
     }
-  } catch {
-    // Fallback cleanly
+    for (const sec of SECTION_ORDER) {
+      const qCount = h.sections?.[sec]?.t ?? 0;
+      const tVal = h.sectionTime?.[sec];
+      if (typeof tVal === 'number' && tVal > 0 && qCount > 0) {
+        secTimeAccum[sec].sec += tVal;
+        secTimeAccum[sec].q += qCount;
+      }
+    }
   }
-  return createInitialState();
-}
 
-export function persistState(state: AppState): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Ignore storage quota errors silently
-  }
-}
+  const avgSecPerQ =
+    timedQuestions > 0 ? Math.round(totalDurationSec / timedQuestions) : 0;
 
-export function formatAuditTimestamp(date: Date = new Date()): string {
-  return date.toISOString().replace('T', ' ').slice(0, 16);
+  const sectionTimeData = SECTION_ORDER.map((sec) => {
+    const acc = secTimeAccum[sec];
+    const avgSec = acc.q > 0 ? Math.round(acc.sec / acc.q) : 0;
+    return {
+      key: sec,
+      label: SECTIONS[sec].label,
+      totalSec: Math.round(acc.sec),
+      avgSec,
+      questions: acc.q,
+      color: SECTIONS[sec].color,
+    };
+  });
+
+  const timedSections = sectionTimeData.filter((d) => d.avgSec > 0);
+  const fastestSection =
+    timedSections.length > 0
+      ? [...timedSections].sort((a, b) => a.avgSec - b.avgSec)[0]
+      : null;
+  const slowestSection =
+    timedSections.length > 0
+      ? [...timedSections].sort((a, b) => b.avgSec - a.avgSec)[0]
+      : null;
+
+  return {
+    sectionData,
+    radarData,
+    timelineData,
+    avgPct,
+    bestPct,
+    latestExam,
+    totalExams,
+    totalQuestionsAnswered,
+    passedCount,
+    deltaVsAvg,
+    totalDurationSec,
+    avgSecPerQ,
+    sectionTimeData,
+    fastestSection,
+    slowestSection,
+  };
 }
 
 /**
- * Matches spoken voice transcript against options (A/B/C/D, Uzbek/Russian/English numbers, or option text).
+ * Play crisp Web Audio API warning tones for the exam per-question countdown timer.
+ * Safe no-op in browsers/environments without AudioContext.
  */
-export function matchVoiceAnswer(transcript: string, options: string[]): string | null {
-  const clean = transcript.trim().toLowerCase();
-  if (!clean || options.length === 0) return null;
-
-  const letterMap: [RegExp, number][] = [
-    [/^(a|а|bir|birinçi|birinchi|1|one|один|первый)\b/, 0],
-    [/^(b|б|ikki|ikkinçi|ikkinchi|2|two|два|второй)\b/, 1],
-    [/^(c|с|s|uç|uch|uçinçi|uchinchi|3|three|три|третий)\b/, 2],
-    [/^(d|д|tört|to'rt|tort|törtinçi|4|four|четыре|четвертый)\b/, 3],
-  ];
-
-  for (const [re, idx] of letterMap) {
-    if (re.test(clean) && options[idx]) {
-      return options[idx];
+let sharedAudioCtx: AudioContext | null = null;
+export function playTimerBeep(type: 'warn' | 'urgent' | 'timeout'): void {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+    if (sharedAudioCtx.state === 'suspended') {
+      void sharedAudioCtx.resume();
     }
-  }
+    const now = sharedAudioCtx.currentTime;
+    const osc = sharedAudioCtx.createOscillator();
+    const gain = sharedAudioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(sharedAudioCtx.destination);
 
-  for (const opt of options) {
-    const o = opt.toLowerCase();
-    if (o.includes(clean) || clean.includes(o)) {
-      return opt;
+    if (type === 'warn') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(660, now);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    } else if (type === 'urgent') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(880, now);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    } else {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.exponentialRampToValueAtTime(180, now + 0.35);
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+      osc.start(now);
+      osc.stop(now + 0.4);
     }
+  } catch {
+    // Audio silently skipped if blocked
   }
+}
 
-  // Match numeric value spoken
-  const nums = clean.match(/\d+(?:[.,]\d+)?/g);
-  if (nums) {
-    for (const n of nums) {
-      const alt = n.replace('.', ',');
-      const found = options.find((o) => o.toLowerCase().includes(n) || o.toLowerCase().includes(alt));
-      if (found) return found;
-    }
+export function buildCsvExport(rows: Question[]): string {
+  const header = ['id', 'section', 'topic', 'status', 'difficulty', 'text', 'answer', 'source'];
+  const esc = (v: string | number) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [header.join(',')];
+  for (const q of rows) {
+    lines.push(
+      [q.id, q.section, q.topic, q.status, q.difficulty, q.text, q.answer, q.source].map(esc).join(','),
+    );
   }
+  return lines.join('\n');
+}
 
-  return null;
+export function computeNextSrsDays(currentDue: number, quality: 0 | 1 | 2): number {
+  if (quality === 0) return 0;
+  if (quality === 1) return Math.max(1, (currentDue || 0) + 1);
+  return Math.max(3, (currentDue || 1) * 2);
 }
