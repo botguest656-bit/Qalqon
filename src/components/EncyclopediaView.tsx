@@ -20,6 +20,7 @@ import { localizeText, normalizeUzSearch, type FullTranslations } from '../data/
 import { ENC_ENTRIES, LEGAL_META, MILITARY_GLOSSARY } from '../data/seed';
 import type { EncyclopediaEntry, GlossaryTerm, LangCode } from '../types/qalqon';
 import { Modal } from './Modal';
+import { TacticalSpecCard } from './TacticalSpecCard';
 
 const Equipment3DViewer = lazy(() => import('./Equipment3DViewer'));
 
@@ -943,8 +944,10 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                     slug={selected.slug}
                     fallbackImage={selected.image}
                     alt={selected.imageAlt || selected.title}
+                    lang={lang}
                   />
                 </Suspense>
+                <TacticalSpecCard key={selected.slug} entry={selected} lang={lang} />
                 <p className="text-xs sm:text-sm text-[#D6C7A9] leading-relaxed">
                   {localizeText(selected.desc, lang)}
                 </p>
