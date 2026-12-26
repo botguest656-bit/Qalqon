@@ -38,7 +38,7 @@ export function BlueprintSvg({ slug }: BlueprintSvgProps) {
             <line x1="94" y1="54" x2="88" y2="74" />
           </g>
           <text x="12" y="90" fill="#94A3B8" fontSize="9" fontFamily="'IBM Plex Mono', monospace">
-            7,62×54R · 7,5 kg (öqsiz) · 1500 m
+            7,62×54R · 7,5 kg (oʻqsiz) · 1500 m
           </text>
         </svg>
       );
@@ -123,7 +123,7 @@ export function BlueprintSvg({ slug }: BlueprintSvgProps) {
             strokeWidth="1.8"
           />
           <text x="20" y="90" fill="#E8C56E" fontSize="9" fontFamily="'IBM Plex Mono', monospace">
-            1391 Kunduzça · 1395 Terek · 1402 Anqara
+            1391 Kunduzcha · 1395 Terek · 1402 Anqara
           </text>
         </svg>
       );

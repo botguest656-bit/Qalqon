@@ -814,6 +814,11 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                       <p className="text-xs text-slate-300 leading-relaxed">
                         {localizeText(item.definition, lang)}
                       </p>
+                      {item.source && (
+                        <p className="mt-2 text-[10.5px] text-[#D6C7A9]/70 font-mono-num">
+                          {localizeText('Manba:', lang)} {item.source}
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-white/[0.07]">
@@ -1013,7 +1018,7 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                   {t.encSource}: <span className="text-[#D6C7A9]">{localizeText(selected.source, lang)}</span>
                 </div>
                 <div className="text-[11px] font-mono-num text-[#8E9E95]">
-                  {localizeText('Yangilangan:', lang)} {LEGAL_META.updatedAt} · {localizeText('Mustaqil öquv materiali', lang)}
+                  {localizeText('Yangilangan:', lang)} {LEGAL_META.updatedAt} · {localizeText('Mustaqil oʻquv materiali', lang)}
                 </div>
               </div>
               <button
@@ -1025,7 +1030,7 @@ export function EncyclopediaView({ t, lang, onPracticeTopic }: EncyclopediaViewP
                 }}
                 className="btn-gold-primary px-4 py-2 rounded-lg text-xs cursor-pointer"
               >
-                {localizeText('Şu mavzudan 10 savol işla', lang)}
+                {localizeText('Shu mavzudan 10 savol ishla', lang)}
               </button>
             </div>
           </div>

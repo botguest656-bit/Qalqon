@@ -1,6 +1,6 @@
 import { Award, Search, Shuffle, Target, Trophy, Zap } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { localizeText, type FullTranslations } from '../data/i18n';
+import { localizeText, normalizeUzSearch, type FullTranslations } from '../data/i18n';
 import { RANKS, SECTION_ORDER, SECTIONS } from '../data/seed';
 import type { LangCode, Question, SectionKey } from '../types/qalqon';
 import { shuffleArray } from '../utils/qalqonLogic';
@@ -101,17 +101,30 @@ export function StudyView({
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
-  const qLower = listQuery.trim().toLowerCase();
+  const qNorm = normalizeUzSearch(listQuery);
   const bookmarkedList = approvedQuestions
     .filter((q) => bookmarks.includes(q.id))
-    .filter((q) => !qLower || q.text.toLowerCase().includes(qLower) || q.topic.toLowerCase().includes(qLower));
+    .filter(
+      (q) =>
+        !qNorm ||
+        normalizeUzSearch(q.text).includes(qNorm) ||
+        normalizeUzSearch(q.topic).includes(qNorm)
+    );
   const mistakeList = approvedQuestions
     .filter((q) => mistakes.includes(q.id))
-    .filter((q) => !qLower || q.text.toLowerCase().includes(qLower) || q.topic.toLowerCase().includes(qLower));
+    .filter(
+      (q) =>
+        !qNorm ||
+        normalizeUzSearch(q.text).includes(qNorm) ||
+        normalizeUzSearch(q.topic).includes(qNorm)
+    );
   const noteEntries = Object.entries(notes).filter(([id, txt]) => {
-    if (!qLower) return true;
+    if (!qNorm) return true;
     const q = allQuestions.find((x) => x.id === id);
-    return txt.toLowerCase().includes(qLower) || (q && q.text.toLowerCase().includes(qLower));
+    return (
+      normalizeUzSearch(txt).includes(qNorm) ||
+      Boolean(q && normalizeUzSearch(q.text).includes(qNorm))
+    );
   });
 
   const rankInfo = getRankInfo(xp);
@@ -127,8 +140,8 @@ export function StudyView({
   const dayUnit = lang === 'ru' ? 'дн.' : lang === 'en' ? 'days' : 'kun';
 
   const badges = [
-    { icon: Zap, label: localizeText('Boshlang‘ich start', lang), unlocked: xp >= 100, color: 'text-sky-300 border-sky-400/35 bg-sky-500/10' },
-    { icon: Target, label: localizeText('Aniq mo‘ljal', lang), unlocked: xp >= 250, color: 'text-emerald-300 border-emerald-400/35 bg-emerald-500/10' },
+    { icon: Zap, label: localizeText('Boshlangʻich start', lang), unlocked: xp >= 100, color: 'text-sky-300 border-sky-400/35 bg-sky-500/10' },
+    { icon: Target, label: localizeText('Aniq moʻljal', lang), unlocked: xp >= 250, color: 'text-emerald-300 border-emerald-400/35 bg-emerald-500/10' },
     { icon: Award, label: localizeText('3 kunlik seriya', lang), unlocked: streak >= 3, color: 'text-pink-300 border-pink-400/35 bg-pink-500/10' },
     { icon: Trophy, label: localizeText('Ofitser darajasi', lang), unlocked: xp >= 1250, color: 'text-rose-300 border-rose-400/35 bg-rose-500/10' },
   ];
@@ -344,7 +357,7 @@ export function StudyView({
           </div>
         ) : (
           <div className="glass-surface rounded-2xl p-8 text-sm text-slate-400">
-            Hozircha saqlangan savollar yo‘q.
+            {localizeText('Hozircha saqlangan savollar yoʻq.', lang)}
           </div>
         ))}
 
@@ -385,7 +398,7 @@ export function StudyView({
           </div>
         ) : (
           <div className="glass-surface rounded-2xl p-8 text-sm text-emerald-300">
-            Ajoyib! Xatolar daftaringiz bo‘sh.
+            {localizeText('Ajoyib! Xatolar daftaringiz boʻsh.', lang)}
           </div>
         ))}
 
@@ -419,7 +432,7 @@ export function StudyView({
           </div>
         ) : (
           <div className="glass-surface rounded-2xl p-8 text-sm text-slate-400">
-            Hozircha shaxsiy eslatmalar yo‘q.
+            {localizeText('Hozircha shaxsiy eslatmalar yoʻq.', lang)}
           </div>
         ))}
 

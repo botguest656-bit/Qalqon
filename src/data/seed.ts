@@ -44,8 +44,13 @@ export const OFFICIAL_WEIGHTS: Record<SectionKey, number> = {
 };
 
 export const OFFICIAL_MAX_TEST_SCORE = 110;
-export const OFFICIAL_TOTAL_MAX_SCORE = 140; // 110 test + up to 30 service/commendation points
-export const OFFICIAL_SIM_DURATION_SEC = 150 * 60; // 150 minutes
+export const MILITARY_HEI_BONUS_RATE = 0.5; // PQ-3215: +50% of collected test score for military HEIs
+export const UNIT_QUOTA_PCT = 40; // PQ-3215: up to 40% of conscripts in a unit may receive recommendation
+export const RECOMMENDATION_VALID_YEARS = 3; // PQ-3215: valid for 3 years
+export const PQ3215_SOURCE_URL = 'https://lex.uz/mact/-4723315';
+export const OFFICIAL_SIM_DURATION_SEC = 180 * 60; // 3 hours (180 minutes)
+export const TICKET_FULL_DURATION_MIN = 50;
+export const TICKET_SPLIT_DURATION_MIN = 25;
 export const ANSWER_SHEET_DURATION_SEC = 30 * 60; // 30 minutes
 export const DIAGNOSTIC_DURATION_SEC = 15 * 60; // 15 minutes
 
@@ -55,16 +60,16 @@ export const DIAGNOSTIC_DURATION_SEC = 15 * 60; // 15 minutes
 export const STUDY_WEIGHT_MAP: { section: SectionKey; label: string; weight: number }[] = [
   { section: 'COMBAT', label: 'Umumharbiy nizomlar', weight: 8 },
   { section: 'COMBAT', label: 'Taktik tayyorgarlik', weight: 8 },
-  { section: 'COMBAT', label: 'Otiş tayyorgarligi', weight: 6 },
+  { section: 'COMBAT', label: 'Otish tayyorgarligi', weight: 6 },
   { section: 'COMBAT', label: 'Saf tayyorgarligi', weight: 4 },
   { section: 'COMBAT', label: 'Harbiy topografiya', weight: 4 },
   { section: 'COMBAT', label: 'Muhandislik va aloqa', weight: 4 },
-  { section: 'COMBAT', label: 'Tibbiy yordam va RÇBZ', weight: 3 },
+  { section: 'COMBAT', label: 'Tibbiy yordam va RCHBZ', weight: 3 },
   { section: 'COMBAT', label: 'Jismoniy tayyorgarlik va xavfsizlik', weight: 3 },
   { section: 'SPIRITUAL', label: 'Konstitutsiya va qonunlar', weight: 4 },
   { section: 'SPIRITUAL', label: 'Davlat ramzlari va qasamyod', weight: 3 },
   { section: 'SPIRITUAL', label: 'Tarix va sarkardalar', weight: 5 },
-  { section: 'SPIRITUAL', label: 'Qurolli Kuçlar tuzilmasi', weight: 3 },
+  { section: 'SPIRITUAL', label: 'Qurolli Kuchlar tuzilmasi', weight: 3 },
   { section: 'SPIRITUAL', label: 'Davlat siyosati va islohotlar', weight: 3 },
   { section: 'SPIRITUAL', label: 'Intizom va vatanparvarlik', weight: 2 },
   { section: 'MATH', label: 'Matematika (algebra, geometriya, foiz)', weight: 10 },
@@ -76,7 +81,7 @@ export const SERVICE_TYPES = [
   { id: 'ALL', label: 'Umumiy' },
   { id: 'MOD', label: 'Mudofaa vazirligi' },
   { id: 'NG', label: 'Milliy gvardiya' },
-  { id: 'MIA', label: 'İçki işlar vazirligi' },
+  { id: 'MIA', label: 'Ichki ishlar vazirligi' },
   { id: 'MES', label: 'Favqulodda vaziyatlar vazirligi' },
   { id: 'SSS', label: 'Davlat xavfsizlik xizmati' },
 ] as const;
@@ -84,9 +89,9 @@ export const SERVICE_TYPES = [
 export const LEGAL_META = {
   updatedAt: '2026-12-25',
   disclaimer:
-    "Bu platforma mustaqil öquv vositasi bölib, Özbekiston Respublikasi Mudofaa vazirligi yoki boşqa rasmiy davlat organi emas.",
+    "Bu platforma mustaqil oʻquv vositasi boʻlib, Oʻzbekiston Respublikasi Mudofaa vazirligi yoki boshqa rasmiy davlat organi emas.",
   secretWarning:
-    "Harbiy qismning aniq joylaşuvi, xizmat sirlari, hujjat suratlari yoki maxfiy ma'lumotlarni heç qaçon yubormang!",
+    "Harbiy qismning aniq joylashuvi, xizmat sirlari, hujjat suratlari yoki maxfiy ma'lumotlarni hech qachon yubormang!",
 };
 
 export const BLUEPRINTS: Record<TicketFormat, Record<SectionKey, number>> = {
@@ -185,7 +190,7 @@ export const PENDING_REVIEW_QUESTIONS: Question[] = [
 
 // ============================================================================
 // 3D VISUAL MILITARY ENCYCLOPEDIA — ALL 24 SUBJECTS COVERED
-// Uses the 6 photorealistic 3D studio renders in /src/assets/images/
+// Uses the 10 unique photorealistic 3D studio renders in /src/assets/images/
 // ============================================================================
 const IMG_AK74 = '/src/assets/images/enc_3d_ak74_family_1798196668578.jpg';
 const IMG_SVD_PM = '/src/assets/images/enc_3d_svd_pm_1798196667331.jpg';
@@ -265,7 +270,7 @@ export const ENC_ENTRIES: EncyclopediaEntry[] = [
       'PM to‘pponchasi konstruktori — Nikolay Makarov; SVD — Yevgeniy Dragunov.',
     ],
     source: 'Rasmiy TTX qo‘llanmasi · Tayyorgarlik 900 savol.pdf',
-    relatedTopic: 'Otiş tayyorgarligi',
+    relatedTopic: 'Otish tayyorgarligi',
   },
   {
     slug: 'grenades-cutaway',
@@ -299,7 +304,7 @@ export const ENC_ENTRIES: EncyclopediaEntry[] = [
       'O‘q otilmay qolsa, qurolni nishon tomonga qaratgan holda kamida 10 soniya kutiladi.',
     ],
     source: 'Rasmiy TTX qo‘llanmasi · Tayyorgarlik 900 savol.pdf',
-    relatedTopic: 'Otiş tayyorgarligi',
+    relatedTopic: 'Otish tayyorgarligi',
   },
   {
     slug: 'mines-engineering',
@@ -579,7 +584,96 @@ export const MILITARY_GLOSSARY: GlossaryTerm[] = [
   { term: 'UZRGM', abbr: 'UZRGM', category: 'Qurollar', definition: 'Qo‘l granatalari uchun birlashtirilgan modernizatsiyalangan zapal (3,2–4,2 s).' },
   { term: 'VPXR', abbr: 'VPXR', category: 'OQQH', definition: 'Voyskovoy pribor ximicheskoy razvedki — kimyoviy razvedka asbobi.' },
   { term: 'Yakkaboshchilik', category: 'Nizomlar', definition: 'Komandirning shaxsan qaror qabul qilish, buyruq berish va javob berish huquqi.' },
-  { term: 'Zivert (Sv)', abbr: 'Sv', category: 'OQQH', definition: 'Nurlanishning biologik (ekvivalent va samarali) dozasini o‘lchovchi SI birligi.' },
+  { term: 'Zivert (Sv)', abbr: 'Sv', category: 'OQQH', definition: 'Nurlanishning biologik (ekvivalent va samarali) dozasini oʻlchovchi SI birligi.', source: 'Umumiy fizika / OQQH qoʻllanmasi' },
+  { term: 'AK-74M', abbr: 'AK-74M', category: 'Qurollar', definition: 'Bukiluvchi plastik qoʻndoqli, 5,45×39 mm kalibrli modernizatsiyalangan Kalashnikov avtomati (1991-yil).', source: 'Rasmiy TTX maʼlumotnomasi' },
+  { term: 'AKM', abbr: 'AKM', category: 'Qurollar', definition: '7,62×39 mm patron bilan otadigan, 30 patronli modernizatsiyalangan Kalashnikov avtomati (1959-yil).', source: 'Rasmiy TTX maʼlumotnomasi' },
+  { term: 'AKS-74U', abbr: 'AKS-74U', category: 'Qurollar', definition: 'Stvoli 206,5 mm gacha qisqartirilgan 5,45×39 mm avtomat (ekipaj va desant uchun).', source: 'Rasmiy TTX maʼlumotnomasi' },
+  { term: 'APS (Stechkin)', abbr: 'APS', category: 'Qurollar', definition: '9×18 mm kalibrli, 20 patronli avtomatik otish rejimiga ega pistolet (1951-yil).', source: 'Rasmiy TTX maʼlumotnomasi' },
+  { term: 'RPK-74', abbr: 'RPK-74', category: 'Qurollar', definition: '5,45×39 mm kalibrli, 45 patronli boʻlinma yengil qoʻl pulemyoti (1974-yil).', source: 'Rasmiy TTX maʼlumotnomasi' },
+  { term: 'NSV “Utyos”', abbr: 'NSV', category: 'Qurollar', definition: '12,7×108 mm yirik kalibrli pulemyot, zirhi yengil texnika va havo nishonlari uchun.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'F-1 granatasi', abbr: 'F-1', category: 'Qurollar', definition: 'Quyma choʻyan korpusli mudofaa qoʻl granatasi (600 g, 60 g trotil, parchalanish radiusi 200 m).', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'PG-7V', abbr: 'PG-7V', category: 'Qurollar', definition: 'RPG-7 granatomyoti uchun 85 mm kumulyativ tankka qarshi granata (260 mm zirh teshadi).', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'PGO-7', abbr: 'PGO-7', category: 'Qurollar', definition: 'RPG-7 granatomyotining 2,7× kattalashtiruvchi optik koʻrish moslamasi.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Toʻgʻri otish masofasi', category: 'Otish', definition: 'Traektoriyaning eng yuqori nuqtasi nishon balandligidan oshmaydigan eng katta otish masofasi.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Moʻljallash chizigʻi', category: 'Otish', definition: 'Otuvchining koʻzidan orqa koʻrgich kesimi va old koʻrgich uchi orqali nishonga oʻtkazilgan toʻgʻri chiziq.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Otish chizigʻi', category: 'Otish', definition: 'Otish paytida stvol kanali oʻqining davomi boʻyicha oʻtgan toʻgʻri chiziq.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Tarqalish (razbros)', category: 'Otish', definition: 'Bir xil sharoitda otilgan oʻqlarning turli traektoriya boʻylab uchib nishon atrofida sochilishi.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Koʻtarilish burchagi', category: 'Otish', definition: 'Otish chizigʻi bilan ufq (gorizont) chizigʻi orasidagi burchak.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Tushish burchagi', category: 'Otish', definition: 'Traektoriyaning tushish nuqtasiga oʻtkazilgan urinma bilan ufq chizigʻi orasidagi burchak.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Izlovchi oʻq', category: 'Otish', definition: 'Uchi yashil rangga boʻyalgan, uchish yoʻlini koʻrsatuvchi va nishonni belgilovchi oʻq.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Zirh teshuvchi oʻq', category: 'Otish', definition: 'Uchi qora rangga boʻyalgan, qattiq poʻlat oʻzakli zirh teshuvchi oʻq.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Hujum jangi', category: 'Taktika', definition: 'Dushmanni tor-mor etish va belgilangan marrani egallash uchun olib boriladigan asosiy jang turi.', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: 'Mudofaa jangi', category: 'Taktika', definition: 'Dushman hujumini qaytarish, unga talafot yetkazish va marrani saqlab qolishga qaratilgan jang.', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: 'Uchrashuv jangi', category: 'Taktika', definition: 'Ikkala tomon ham harakatda boʻlib toʻqnashganda yuzaga keladigan jang turi.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Qarshi hujum', category: 'Taktika', definition: 'Mudofaaga yorib kirgan dushman guruhini yoʻq qilish va holatni tiklash uchun beriladigan zarba.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Qamrab olish', category: 'Taktika', definition: 'Dushmanni yon va ortdan ushlashga qaratilgan taktik hujum harakati.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Chekinish', category: 'Taktika', definition: 'Qoʻshinlarni dushman zarbasidan chiqarib yangi chiziqqa oʻtkazish boʻyicha tartibli harakat.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Kuzatuv posti', category: 'Taktika', definition: 'Odatda 2–3 harbiy xizmatchidan iborat boʻlib, dushman va joyni uzluksiz kuzatuvchi post.', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: 'BM-21 “Grad”', abbr: 'BM-21', category: 'Artilleriya', definition: '40 ta yoʻnaltiruvchili 122 mm reaktiv zalp oʻt ochish tizimi.', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: 'D-30 gaubitsasi', abbr: 'D-30', category: 'Artilleriya', definition: '122 mm li tortiluvchi dala gaubitsasi (360° doiraviy otish sektori).', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: 'ZSU-23-4 “Shilka”', abbr: 'ZSU', category: 'Havo mudofaasi', definition: '4 ta 23 mm avtomatik toʻpga ega oʻziyurar zenit qurilmasi.', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: 'T-72 tanki', abbr: 'T-72', category: 'Texnika', definition: '125 mm silliq stvolli toʻp bilan qurollangan, 3 kishilik ekipajga ega asosiy jangovar tank.', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: 'Relyef kesimi balandligi', category: 'Topografiya', definition: 'Topografik xaritada qoʻshni gorizontallar orasidagi vertikal balandlik farqi.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Teskari azimut', category: 'Topografiya', definition: 'Toʻgʻri azimut 180° dan kichik boʻlsa +180°, katta boʻlsa −180° qilib topiladigan yoʻnalish.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Adrianov kompasi', category: 'Topografiya', definition: 'Magnit azimutini aniqlash uchun ishlatiladigan harbiy choʻntak kompasi.', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: 'Shartli belgilar (xarita)', category: 'Topografiya', definition: 'Masshtabli, masshtabsiz va chiziqli turlarga boʻlinuvchi topografik belgilar tizimi.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Yurak-oʻpka reanimatsiyasi', abbr: 'YUR', category: 'Tibbiyot', definition: 'Kattalarda 30 ta koʻkrak bosimi va 2 ta sunʼiy nafas nisbatida bajariladigan tiklash usuli.', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: 'Pnevmotoraks (ochiq)', category: 'Tibbiyot', definition: 'Koʻkrak qafasi yaralanishida havo kirishi; okklyuzion (germetik) bogʻlam qoʻyiladi.', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: 'Shina (immobilizatsiya)', category: 'Tibbiyot', definition: 'Suyak singanda sinish joyidan yuqori va pastki kamida ikkita boʻgʻimni harakatsizlantirish vositasi.', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: 'Arterial qon ketish', category: 'Tibbiyot', definition: 'Och qizil qonning pulsatsiyalanib otilib chiqishi; jgut yaradan yuqoriga qoʻyiladi.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Venoz qon ketish', category: 'Tibbiyot', definition: 'Toʻq qizil qonning tekis oqib chiqishi; bosuvchi bogʻlam qoʻllaniladi.', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: 'Kuyish (II daraja)', category: 'Tibbiyot', definition: 'Teri qizarishi bilan birga suyuqlikli pufakchalar paydo boʻlishi bilan kechadigan kuyish.', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: 'Transheya', category: 'Muhandislik', definition: 'Boʻlinmalarning jang olib borishi va yashirin harakatlanishi uchun qazilgan uzun xandaq.', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: 'Okop (yakka)', category: 'Muhandislik', definition: 'Yotib 30 sm, tizzalab 60 sm, tik turib otish uchun 110 sm chuqurlikdagi yakka pana.', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: 'POMZ-2M', abbr: 'POMZ-2M', category: 'Muhandislik', definition: 'Qoziqqa oʻrnatilib tortuvchi sim bilan ishga tushadigan piyodaga qarshi mina (75 g TNT, 4 m).', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Trotil (TNT)', abbr: 'TNT', category: 'Muhandislik', definition: 'Brizant portlovchi modda: zichligi ~1,6 g/sm³, detonatsiya tezligi ~6900 m/s.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Pilik shnuri', category: 'Muhandislik', definition: 'Taxminan 1 sm/s tezlikda yonuvchi oʻt oʻtkazuvchi shnur (1 m ≈ 100 soniya).', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Mina maydoni yoʻlagi', category: 'Muhandislik', definition: 'Piyodalar uchun kamida 6–8 m, texnika uchun 8–10 m kenglikda ochiladigan xavfsiz oʻtish yoʻlagi.', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: 'Portlamaydigan toʻsiqlar', category: 'Muhandislik', definition: 'Tikanli sim, tankka qarshi ariq, daraxt va yoʻl toʻsiqlari.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Alfa-nurlanish', category: 'OQQH', definition: 'Eng kam kirib boruvchi ionlashtiruvchi nurlanish; qogʻoz varagʻi yoki kiyim bilan toʻsiladi.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Beta-nurlanish', category: 'OQQH', definition: 'Yupqa metall (masalan, alyuminiy) plastinka yordamida toʻsiladigan zarrachalar oqimi.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Gamma-nurlanish', category: 'OQQH', definition: 'Eng yuqori kirib boruvchi nurlanish; qalin beton, tuproq yoki qoʻrgʻoshin bilan himoyalaniladi.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Zarin va Zoman', category: 'OQQH', definition: 'Asab-falaj qiluvchi (koʻz qorachigʻini toraytiruvchi, tirishish keltirib chiqaruvchi) zaharlovchi moddalar.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Fosgen', category: 'OQQH', definition: 'Chirigan pichan yoki olma hidli, boʻgʻuvchi guruhga kiruvchi zaharlovchi modda.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Sianid kislotasi', category: 'OQQH', definition: 'Achchiq bodom hidli, umumzaharli guruhga mansub zaharlovchi modda.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Karantin', category: 'OQQH', definition: 'Yuqumli kasallik tarqalishining oldini olish uchun oʻchoqni toʻliq ajratib qoʻyish tartibi.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Sanitariya ishlovi', category: 'OQQH', definition: 'Odamlar terisi va kiyimini radioaktiv, kimyoviy va biologik moddalardan qisman yoki toʻliq tozalash.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Indikator naycha', category: 'OQQH', definition: 'Zaharlovchi modda turini rangi oʻzgarishi orqali aniqlaydigan VPXR elementi.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'UKV (VHF) diapazoni', abbr: 'VHF', category: 'Aloqa', definition: '30–300 MGs chastota oraligʻidagi harbiy dala radioaloqa toʻlqin diapazoni.', source: 'Radioaloqa qoʻllanmasi' },
+  { term: 'Qoʻshin razvedkasi', category: 'Razvedka', definition: 'Dushman, joy va ob-havo haqida maʼlumot yigʻuvchi asosiy razvedka turlaridan biri.', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: 'Harbiy sir', category: 'Xavfsizlik', definition: 'Oshkor etilishi davlat mudofaa qobiliyatiga zarar yetkazadigan maxfiy harbiy maʼlumotlar.', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: 'Fishing (phishing)', category: 'Xavfsizlik', definition: 'Yolgʻon havola yoki xabar orqali parol va shaxsiy maʼlumotlarni oʻgʻirlash usuli.', source: 'Kiberxavfsizlik qonuni (2022)' },
+  { term: 'Ichki xizmat nizomi', category: 'Nizomlar', definition: 'PF-23 (14.02.2025) bilan tasdiqlangan, kunlik tartib va huquq-majburiyatlarni belgilovchi nizom.', source: 'PF-23 (14.02.2025)' },
+  { term: 'Intizom nizomi', category: 'Nizomlar', definition: 'PF-23 (14.02.2025) bilan tasdiqlangan, ragʻbatlantirish va intizomiy choralarni tartibga soluvchi nizom.', source: 'PF-23 (14.02.2025)' },
+  { term: 'Garnizon va qorovullik nizomi', category: 'Nizomlar', definition: 'PF-23 (3-ilova) bilan tasdiqlangan, qorovullik va garnizon tadbirlarini belgilovchi nizom.', source: 'PF-23 (14.02.2025)' },
+  { term: 'Saf nizomi', category: 'Saf', definition: 'Saf amallari, front, flang, interval, distansiya va kolonna qoidalarini belgilovchi nizom.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Harbiy qasamyod', category: 'Nizomlar', definition: 'Harbiy xizmatchining Vatanga sadoqat, qonun va nizomlarga rioya qilish haqidagi tantanali vaʼdasi.', source: '436-II Qonuni (12.12.2002)' },
+  { term: 'Sutkalik naryad', category: 'Nizomlar', definition: '24 soat davomida ichki tartib va qoʻriqlashni taʼminlovchi navbatchi tarkib.', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: '436-II-son Qonun', abbr: '436-II', category: 'Nizomlar', definition: '“Umumiy harbiy majburiyat va harbiy xizmat toʻgʻrisida”gi Qonun (12.12.2002, kuchga kirishi 11.02.2003).', source: 'lex.uz · 436-II' },
+  { term: 'PQ-3215 (2020)', abbr: 'PQ-3215', category: 'Nizomlar', definition: 'Tavsiyanoma testi Nizomi (31.01.2020): 100 savol, 110 ball, 3 soat; harbiy OTMga +50% imtiyoz.', source: 'https://lex.uz/mact/-4723315' },
+  { term: 'Oliy Bosh Qoʻmondon', category: 'Maʼnaviyat', definition: 'Konstitutsiyaga koʻra Oʻzbekiston Respublikasi Prezidenti Qurolli Kuchlar Oliy Bosh Qoʻmondonidir.', source: 'Konstitutsiya (2023)' },
+  { term: 'Konstitutsiya (2023)', category: 'Maʼnaviyat', definition: '2023-yil 30-aprel referendumida qabul qilingan yangi tahrir: 155 modda, 6 boʻlim, 65 senator.', source: 'lex.uz/docs/6451070' },
+  { term: 'Temurbeklar maktabi', category: 'Maʼnaviyat', definition: 'Harbiy-akademik litsey turidagi ixtisoslashtirilgan oʻquv muassasasi.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Sohibqiron', category: 'Maʼnaviyat', definition: 'Amir Temur unvoni — “omadli yulduz ostida tugʻilgan, baxt egasi hukmdor”.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Birinchi Renessans', category: 'Maʼnaviyat', definition: 'IX–XII asrlarda Markaziy Osiyoda ilm-fan va maʼrifat yuksalish davri (Xorazmiy, Ibn Sino, Beruniy).', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Ikkinchi Renessans', category: 'Maʼnaviyat', definition: 'XIV–XVI asrlarda Temuriylar davri yuksalishi (Ulugʻbek, Navoiy, Bobur, Koshiy).', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Bagʻrikenglik (tolerantiya)', category: 'Maʼnaviyat', definition: 'Turli millat va din vakillariga hurmat va sabr-toqat bilan munosabatda boʻlish tamoyili.', source: 'Tayyorgarlik 900 savol.pdf' },
+  { term: 'Xavfsizlik kvotasi (40%)', abbr: '40%', category: 'Nizomlar', definition: 'PQ-3215 ga koʻra harbiy qism shaxsiy tarkibining 40% igacha tavsiyanoma berilishi mumkin.', source: 'https://lex.uz/mact/-4723315' },
+  { term: 'Logistika (taʼminot)', category: 'Logistika', definition: 'Boʻlinmalarni oʻq-dori, oziq-ovqat, suv, yoqilgʻi va kiyim-kechak bilan uzluksiz taʼminlash tizimi.', source: 'Harbiy oʻquv normativlari' },
+  { term: 'Chidamlilik (3000 m)', category: 'Jismoniy', definition: '3000 metrga kross yugurish harbiy xizmatchining umumiy jismoniy chidamliligini baholaydi.', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: 'Toʻsiqlar yoʻlagi', category: 'Jismoniy', definition: 'Tabiiy va sunʼiy toʻsiqlarni jangovar sharoitda tezkor yengib oʻtish koʻnikmasini shakllantiruvchi maydon.', source: 'Harbiy Tayyorgarlik 1–3 qism.pdf' },
+  { term: 'Dirixle prinsipi', category: 'Mantiq', definition: 'K xil rangdan kamida M ta bir xil chiqishi uchun eng kam olish soni: K·(M − 1) + 1.', source: 'Mantiqiy masalalar toʻplami' },
+  { term: 'Venn (toʻplamlar) qoidasi', category: 'Mantiq', definition: 'Hech birini tanlamaganlar soni = Jami − (A + B − ikkalasi).', source: 'Mantiqiy masalalar toʻplami' },
+  { term: 'Kombinatsiya C(n,k)', abbr: 'C(n,k)', category: 'Matematika', definition: 'Tartib muhim boʻlmagan tanlovlar soni: n! / [k!(n − k)!].', source: 'Algebra asoslari (maktab kursi)' },
+  { term: 'Oʻrinlashtirish A(n,k)', abbr: 'A(n,k)', category: 'Matematika', definition: 'Tartib muhim boʻlgan tanlovlar soni: n! / (n − k)!.', source: 'Algebra asoslari (maktab kursi)' },
+  { term: 'Diskriminant (D)', abbr: 'D', category: 'Matematika', definition: 'ax² + bx + c = 0 kvadrat tenglama ildizlari sonini belgilovchi ifoda: D = b² − 4ac.', source: 'Algebra asoslari (maktab kursi)' },
+  { term: 'Pifagor teoremasi', category: 'Matematika', definition: 'Toʻgʻri burchakli uchburchakda gipotenuza kvadrati katetlar kvadratlari yigʻindisiga teng: c² = a² + b².', source: 'Geometriya kursi' },
+  { term: 'Arifmetik progressiya', category: 'Matematika', definition: 'Qoʻshni hadlari farqi oʻzgarmas d boʻlgan ketma-ketlik: aₙ = a₁ + (n − 1)d.', source: 'Algebra asoslari (maktab kursi)' },
+  { term: 'Geometrik progressiya', category: 'Matematika', definition: 'Qoʻshni hadlari nisbati oʻzgarmas q boʻlgan ketma-ketlik: bₙ = b₁·qⁿ⁻¹.', source: 'Algebra asoslari (maktab kursi)' },
+  { term: 'Kinetik energiya', abbr: 'Eₖ', category: 'Fizika', definition: 'Harakatlanayotgan jism energiyasi: Eₖ = mv² / 2 (birligi — joul, J).', source: 'Klassik mexanika kursi' },
+  { term: 'Gidrostatik bosim', abbr: 'P', category: 'Fizika', definition: 'Suyuqlik ustuni hosil qiluvchi bosim: P = ρgh (birligi — paskal, Pa).', source: 'Gidrostatika kursi' },
+  { term: 'Mexanik quvvat', abbr: 'P', category: 'Fizika', definition: 'Vaqt birligida bajarilgan ish: P = A / t (birligi — vatt, W).', source: 'Klassik mexanika kursi' },
+  { term: 'Foydali ish koeffitsienti', abbr: 'FIK', category: 'Fizika', definition: 'Foydali ishning sarflangan toʻliq ishga nisbati: η = (A_f / A_s) × 100%.', source: 'Klassik mexanika kursi' },
 ];
 
 export const PARTNERS = [
@@ -598,7 +692,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'Imtihon rejimi biletlardan nimasi bilan farq qiladi?',
-    a: 'Biletlarda savollar bo‘limlar bo‘yicha ketma-ket joylashgan (1×50 yoki 2×25). Imtihon simulyatorida esa barcha 5 000 savol ichidan 100 ta savol hamda A/B/C/D variantlar tasodifiy aralashtiriladi va har bir savol uchun 45 soniyali taymer hamda ogohlantiruvchi audio signallar ishlaydi.',
+    a: 'Biletlarda savollar bo‘limlar bo‘yicha ketma-ket joylashgan (1×50 yoki 2×25). PQ-3215 (31.01.2020) ga muvofiq rasmiy imtihon simulyatorida 100 ta aralash savol uchun 3 soat (180 daqiqa) beriladi; maks. 110 ball (40×1.2 + 20×1.1 + 20×1 + 10×1 + 10×1). Savol taymeri ixtiyoriy ravishda yoqiladi.',
   },
   {
     q: 'Adminlikka kimlar so‘rov yuborishi mumkin?',
@@ -606,7 +700,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: '3D harbiy ensiklopediya nimalarni qamrab oladi?',
-    a: 'Ensiklopediya barcha 24 ta fan bo‘yicha ma’lumotlarni, 10 ta noyob fotorealistik 3D studiya renderlarini (AK-74 oilasi, SVD va PM, granatalar, minalar, zirhli texnika, artilleriya/OQQH, nizom va topografiya, tibbiyot va aloqa, tarix va Konstitutsiya, mantiq/matematika/fizika) hamda 68 ta qidiriladigan harbiy terminlar lug‘atini o‘z ichiga oladi.',
+    a: 'Ensiklopediya barcha 24 ta fan boʻyicha maʼlumotlarni, 10 ta noyob fotorealistik 3D studiya renderlarini (AK-74 oilasi, SVD va PM, granatalar, minalar, zirhli texnika, artilleriya/OQQH, nizom va topografiya, tibbiyot va aloqa, tarix va Konstitutsiya, mantiq/matematika/fizika) hamda 150 dan ortiq manbali harbiy terminlar lugʻatini oʻz ichiga oladi.',
   },
 ];
 

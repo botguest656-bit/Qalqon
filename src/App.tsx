@@ -29,6 +29,8 @@ import {
   PENDING_REVIEW_QUESTIONS,
   SECTION_ORDER,
   STORAGE_KEY,
+  TICKET_FULL_DURATION_MIN,
+  TICKET_SPLIT_DURATION_MIN,
   createInitialState,
 } from './data/seed';
 import type {
@@ -64,7 +66,6 @@ import {
 const ACTIVE_SESSION_KEY = 'qalqon_active_session_v1';
 
 const PER_QUESTION_LIMIT_SEC = 45;
-const PASS_THRESHOLD_PCT = 70;
 
 interface AuthAccount {
   login: string;
@@ -140,7 +141,9 @@ const EMPTY_SESSION: ExamSession = {
   idx: 0,
   answers: {},
   flagged: {},
-  remaining: 100 * PER_QUESTION_LIMIT_SEC,
+  remaining: OFFICIAL_SIM_DURATION_SEC,
+  totalDurationSec: OFFICIAL_SIM_DURATION_SEC,
+  usePerQuestionTimer: false,
   perQuestionRemaining: PER_QUESTION_LIMIT_SEC,
   perQuestionLimit: PER_QUESTION_LIMIT_SEC,
   finished: false,
@@ -347,7 +350,7 @@ export default function App() {
     };
 
     const res = calculateExamScore(targetSession.items, targetSession.answers);
-    const xpEarned = res.correct * 10 + (res.pct >= PASS_THRESHOLD_PCT ? 50 : 10);
+    const xpEarned = res.correct * 10;
 
     // Aggregate exact seconds spent per section and overall
     const sectionTimeMs: Partial<Record<SectionKey, number>> = {};
@@ -360,7 +363,7 @@ export default function App() {
 
     const elapsedByClockSec = Math.max(
       1,
-      Math.round(targetSession.items.length * targetSession.perQuestionLimit - targetSession.remaining)
+      Math.round((targetSession.totalDurationSec ?? OFFICIAL_SIM_DURATION_SEC) - targetSession.remaining)
     );
     const durationSec = Math.max(1, Math.round(totalMs / 1000) || elapsedByClockSec);
     const avgSecPerQ = res.total > 0 ? Math.max(1, Math.round(durationSec / res.total)) : 0;
@@ -400,28 +403,33 @@ export default function App() {
       };
     });
 
-    if (res.pct >= PASS_THRESHOLD_PCT) {
+    if (res.pct === 100) {
       setConfettiTrigger((c) => c + 1);
     }
   }, []);
 
-  // Exam global + per-question 45s countdown timer with audio beeps & auto-advance
+  // Exam global countdown timer; per-question timer & auto-advance are strictly opt-in
   useEffect(() => {
     if (!session.active || session.finished || page !== 'exam') return;
     const id = window.setInterval(() => {
       setSession((prev) => {
         if (!prev.active || prev.finished) return prev;
         const nextTotal = Math.max(0, prev.remaining - 1);
-        const nextPerQ = prev.perQuestionRemaining - 1;
 
+        if (nextTotal <= 0) {
+          if (soundEnabledRef.current && prev.usePerQuestionTimer) playTimerBeep('timeout');
+          return { ...prev, remaining: 0, perQuestionRemaining: 0 };
+        }
+
+        if (!prev.usePerQuestionTimer) {
+          return { ...prev, remaining: nextTotal };
+        }
+
+        const nextPerQ = prev.perQuestionRemaining - 1;
         if (soundEnabledRef.current) {
           if (nextPerQ === 10) playTimerBeep('warn');
           else if (nextPerQ <= 3 && nextPerQ >= 1) playTimerBeep('urgent');
           else if (nextPerQ <= 0) playTimerBeep('timeout');
-        }
-
-        if (nextTotal <= 0) {
-          return { ...prev, remaining: 0, perQuestionRemaining: 0 };
         }
 
         if (nextPerQ <= 0) {
@@ -540,7 +548,8 @@ export default function App() {
       title: string,
       instant = true,
       durationSec?: number,
-      perQuestionLimit = PER_QUESTION_LIMIT_SEC
+      perQuestionLimit = PER_QUESTION_LIMIT_SEC,
+      usePerQuestionTimer = false
     ) => {
       questionStartRef.current = Date.now();
       const totalDuration = durationSec ?? Math.max(perQuestionLimit, items.length * perQuestionLimit);
@@ -553,6 +562,8 @@ export default function App() {
         answers: {},
         flagged: {},
         remaining: totalDuration,
+        totalDurationSec: totalDuration,
+        usePerQuestionTimer,
         perQuestionRemaining: perQuestionLimit,
         perQuestionLimit,
         finished: false,
@@ -571,7 +582,8 @@ export default function App() {
       t.fmt100Title,
       false,
       OFFICIAL_SIM_DURATION_SEC,
-      90
+      PER_QUESTION_LIMIT_SEC,
+      false
     );
   }, [approved, startExam, t.fmt100Title]);
 
@@ -628,7 +640,7 @@ export default function App() {
   const handlePracticeTopic = (topicId: string, limit = 10) => {
     const pool = shuffleArray(approved.filter((q) => q.topic === topicId));
     if (pool.length === 0) {
-      showToast('Bu bölimdagi savollar hozirça tekşiruv navbatida.');
+      showToast('Bu boʻlimdagi savollar hozircha tekshiruv navbatida.');
       return;
     }
     const batch = pool.slice(0, limit).map((q) => ({
@@ -637,7 +649,7 @@ export default function App() {
     }));
     startExam(
       batch,
-      `${topicId} — Maşq (${batch.length})`,
+      `${topicId} — Mashq (${batch.length})`,
       true,
       batch.length * PER_QUESTION_LIMIT_SEC,
       PER_QUESTION_LIMIT_SEC
@@ -658,12 +670,16 @@ export default function App() {
     part: number
   ) => {
     const items = buildNumberedTicket50(approved, ticketNum, splitMode, part);
-    const mins = splitMode === 'full50' ? 40 : 20;
+    if (items.length === 0) {
+      showToast('Bu bilet uchun yetarli savol topilmadi.');
+      return;
+    }
+    const mins = splitMode === 'full50' ? TICKET_FULL_DURATION_MIN : TICKET_SPLIT_DURATION_MIN;
     const partLabel =
       splitMode === 'full50'
         ? `Bilet №${ticketNum} (50)`
         : `Bilet №${ticketNum} — ${part}-qism (25)`;
-    startExam(items, partLabel, false, mins * 60, PER_QUESTION_LIMIT_SEC);
+    startExam(items, partLabel, false, mins * 60, PER_QUESTION_LIMIT_SEC, false);
   };
 
   const handleGoIndex = (newIdx: number) => {
@@ -1006,7 +1022,7 @@ export default function App() {
     );
   }
 
-  // Optional Login Screen (only shown when user clicks "Tizimga kiriş" or opens Admin)
+  // Optional Login Screen (only shown when user clicks "Tizimga kirish" or opens Admin)
   if (showLogin && !isAuthorized) {
     return (
       <>
@@ -1105,6 +1121,13 @@ export default function App() {
             notes={state.notes}
             onToggleMode={() => setSession((prev) => ({ ...prev, instant: !prev.instant }))}
             onToggleSound={handleToggleSound}
+            onTogglePerQTimer={() =>
+              setSession((prev) => ({
+                ...prev,
+                usePerQuestionTimer: !prev.usePerQuestionTimer,
+                perQuestionRemaining: prev.perQuestionLimit,
+              }))
+            }
             onResetExam={startExam100}
             onGoIndex={handleGoIndex}
             onSelectAnswer={handleSelectAnswer}
@@ -1282,7 +1305,7 @@ export default function App() {
                 {t.footerColSupport}
               </h4>
               <p className="text-xs text-[#A8B6AD] leading-relaxed mb-3">
-                {localizeText("Xato haqida xabar beriş va takliflar uçun:", state.lang)}
+                {localizeText("Xato haqida xabar berish va takliflar uchun:", state.lang)}
               </p>
               <a
                 href={`mailto:${OWNER_EMAIL}`}

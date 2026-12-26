@@ -10,9 +10,10 @@ import {
   buildNumberedTicket50,
   buildShuffledExam100,
   calculateExamScore,
+  calculateMilitaryBonus50,
   canAddAdmin,
   computeDashboardStats,
-  computeTotalScore140,
+  getAvailableTicketCount,
   getNextSrsInterval,
   isOfficerRank,
   resolveActualRole,
@@ -62,6 +63,11 @@ describe('QALQON 5,000 Unique Bank, Official Simulation & Prompts 0–12 Suite',
       }
     }
     assert.equal(usedIds.size, 5000);
+    assert.equal(getAvailableTicketCount(QUESTION_BANK), 100);
+    assert.equal(buildNumberedTicket50(QUESTION_BANK, 0).length, 0);
+    assert.equal(buildNumberedTicket50(QUESTION_BANK, 101).length, 0);
+    assert.equal(getAvailableTicketCount(QUESTION_BANK.slice(0, 10)), 0);
+    assert.equal(buildNumberedTicket50(QUESTION_BANK.slice(0, 10), 1).length, 0);
   });
 
   it('splits a 50-question ticket cleanly into two 25-question halves', () => {
@@ -92,11 +98,19 @@ describe('QALQON 5,000 Unique Bank, Official Simulation & Prompts 0–12 Suite',
     });
     const score = calculateExamScore(exam, perfectAnswers);
     assert.equal(score.correct, 100);
+    assert.equal(score.rawBall, 110);
+    assert.deepEqual(score.ballBySection, {
+      COMBAT: 48,
+      SPIRITUAL: 22,
+      LOGIC: 20,
+      MATH: 10,
+      PHYSICS: 10,
+    });
     assert.equal(score.weightedScore, 110);
     assert.equal(score.maxWeightedScore, 110);
     assert.ok(score.weightedScore <= 110);
-    assert.equal(computeTotalScore140(110, 30), 140);
-    assert.equal(computeTotalScore140(150, 99), 140);
+    assert.equal(calculateMilitaryBonus50(110), 55);
+    assert.equal(calculateMilitaryBonus50(150), 55);
   });
 
   it('builds proportional 20-question diagnostic (8/4/2/2/4) and deterministic daily 10-question challenge', () => {
@@ -186,17 +200,21 @@ describe('QALQON 5,000 Unique Bank, Official Simulation & Prompts 0–12 Suite',
     assert.equal(stats.slowestSection?.key, 'LOGIC');
   });
 
-  it('ships rich 3D Encyclopedia entries with 100% unique subject-matched renders and 60+ glossary terms', () => {
+  it('ships rich 3D Encyclopedia entries with 100% unique subject-matched renders and 150+ glossary terms', () => {
     assert.ok(ENC_ENTRIES.length >= 10);
     const imgs = new Set(ENC_ENTRIES.map((e) => e.image).filter(Boolean));
     assert.equal(imgs.size, ENC_ENTRIES.length, 'Every Encyclopedia entry must use its own unique 3D render');
-    assert.ok(MILITARY_GLOSSARY.length >= 60);
+    assert.ok(MILITARY_GLOSSARY.length >= 150);
   });
 
-  it('converts Uzbek Latin UI text to the new alphabet (Öö, Ğğ, Şş, Çç) and cross-matches old/new search', () => {
+  it('converts Uzbek Latin UI text to strict New Uzbek Latin (oʻ, gʻ, ʼ, sh, ch) without Turkish letters and cross-matches old/new search', () => {
     assert.equal(
-      toNewUzbekAlphabet('Bosh sahifa · O‘quv vositalari · To‘g‘ri · Chiqish'),
-      'Boş sahifa · Öquv vositalari · Töğri · Çiqiş',
+      toNewUzbekAlphabet("Bosh sahifa · O'quv vositalari · To'g'ri · Chiqish · Ma'naviy"),
+      'Bosh sahifa · Oʻquv vositalari · Toʻgʻri · Chiqish · Maʼnaviy',
+    );
+    assert.equal(
+      toNewUzbekAlphabet('Boş sahifa · Öquv vositalari · Töğri · Çiqiş · İmtihon'),
+      'Bosh sahifa · Oʻquv vositalari · Toʻgʻri · Chiqish · Imtihon',
     );
     assert.equal(
       toNewUzbekAlphabet('nullname385 admin0127 botguest656@gmail.com'),
@@ -206,7 +224,8 @@ describe('QALQON 5,000 Unique Bank, Official Simulation & Prompts 0–12 Suite',
     assert.equal(normalizeUzSearch("to'g'ri"), normalizeUzSearch('töğri'));
     assert.equal(normalizeUzSearch('boshqaruv'), normalizeUzSearch('boşqaruv'));
     assert.equal(normalizeUzSearch('chizma'), normalizeUzSearch('çizma'));
-    assert.ok(TRANSLATIONS['uz-latn'].navHome.includes('ş'));
-    assert.ok(TRANSLATIONS['uz-latn'].navStudy.includes('Ö'));
+    assert.ok(!/[şçöğışŞÇÖĞİ]/.test(TRANSLATIONS['uz-latn'].navHome));
+    assert.ok(TRANSLATIONS['uz-latn'].navHome.includes('sh'));
+    assert.ok(TRANSLATIONS['uz-latn'].navStudy.includes('Oʻ'));
   });
 });

@@ -296,7 +296,7 @@ export default function Equipment3DViewer({ slug, fallbackImage, alt }: Equipmen
           onClick={() => setUse2D((v) => !v)}
           className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-[#D6C7A9]/25 bg-[#07100D]/85 text-[#F5F2EB] hover:border-[#D4A843]/50 cursor-pointer"
         >
-          {use2D ? '3D köriş' : '2D rasm'}
+          {use2D ? '3D koʻrish' : '2D rasm'}
         </button>
 
         {!use2D && (
@@ -304,7 +304,7 @@ export default function Equipment3DViewer({ slug, fallbackImage, alt }: Equipmen
             <button
               type="button"
               onClick={() => setAutoRotate((v) => !v)}
-              aria-label="Aylantirişni yoqiş/öçiriş"
+              aria-label="Aylantirishni yoqish/oʻchirish"
               className="p-1.5 rounded-lg border border-[#D6C7A9]/25 bg-[#07100D]/85 text-[#D4A843] hover:bg-[#11221B] cursor-pointer"
             >
               {autoRotate ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -312,7 +312,7 @@ export default function Equipment3DViewer({ slug, fallbackImage, alt }: Equipmen
             <button
               type="button"
               onClick={() => handleZoom(0.84)}
-              aria-label="Yaqinlaştir"
+              aria-label="Yaqinlashtir"
               className="p-1.5 rounded-lg border border-[#D6C7A9]/25 bg-[#07100D]/85 text-[#F5F2EB] hover:bg-[#11221B] cursor-pointer"
             >
               <ZoomIn className="w-3.5 h-3.5" />
@@ -320,7 +320,7 @@ export default function Equipment3DViewer({ slug, fallbackImage, alt }: Equipmen
             <button
               type="button"
               onClick={() => handleZoom(1.18)}
-              aria-label="Uzoqlaştir"
+              aria-label="Uzoqlashtir"
               className="p-1.5 rounded-lg border border-[#D6C7A9]/25 bg-[#07100D]/85 text-[#F5F2EB] hover:bg-[#11221B] cursor-pointer"
             >
               <ZoomOut className="w-3.5 h-3.5" />
@@ -328,7 +328,7 @@ export default function Equipment3DViewer({ slug, fallbackImage, alt }: Equipmen
             <button
               type="button"
               onClick={handleReset}
-              aria-label="Qayta tiklaş"
+              aria-label="Qayta tiklash"
               className="p-1.5 rounded-lg border border-[#D6C7A9]/25 bg-[#07100D]/85 text-[#F5F2EB] hover:bg-[#11221B] cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />

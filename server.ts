@@ -235,12 +235,31 @@ interface AuthedRequest extends Request {
   authToken?: string;
 }
 
+function hasOwn(obj: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+const LOGIN_RE = /^[a-z0-9._@-]{2,64}$/;
+function isValidLogin(login: string): boolean {
+  return LOGIN_RE.test(login) && login !== '__proto__' && login !== 'constructor' && login !== 'prototype';
+}
+
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 120;
+}
+
+const MAX_PASSWORD_LEN = 200;
+
 function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
   const payload = verifySignedToken(token);
   if (!payload) {
     res.status(401).json({ error: 'Avtorizatsiya talab qilinadi.' });
+    return;
+  }
+  if (!hasOwn(store.accounts, payload.login)) {
+    res.status(401).json({ error: 'Hisob topilmadi.' });
     return;
   }
   const acc = store.accounts[payload.login];
@@ -269,6 +288,13 @@ function sanitizeStr(val: unknown, maxLen = 140): string {
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
   app.use(express.json({ limit: '100kb' }));
 
   app.get('/api/auth/status', (_req, res) => {
@@ -284,6 +310,11 @@ async function startServer() {
 
   // One-time atomic first-run setup (locks immediately once an Owner exists or env secrets are set)
   app.post('/api/auth/setup', (req, res) => {
+    const ipKey = req.ip || 'local';
+    if (!checkRateLimit(`setup:${ipKey}`, 10, 60_000)) {
+      res.status(429).json({ error: 'Juda koʻp urinishlar. 1 daqiqadan soʻng qayta urinib koʻring.' });
+      return;
+    }
     if (hasOwnerAccount()) {
       res.status(409).json({ error: 'Tizim allaqachon faollashtirilgan. Login va parol bilan kiring.' });
       return;
@@ -294,18 +325,18 @@ async function startServer() {
     const adminPassword = typeof req.body?.adminPassword === 'string' ? req.body.adminPassword : '';
     const adminRank = sanitizeStr(req.body?.adminRank || 'Mayor', 40);
     const adminUnit = sanitizeStr(req.body?.adminUnit || '00000-sonli harbiy qism', 80);
-    const adminPosition = sanitizeStr(req.body?.adminPosition || 'Boshqaruv bo‘limi boshlig‘i', 80);
+    const adminPosition = sanitizeStr(req.body?.adminPosition || 'Boshqaruv boʻlimi boshligʻi', 80);
 
-    if (!ownerLogin || !ownerPassword) {
-      res.status(400).json({ error: 'Login va parolni kiriting.' });
+    if (!isValidLogin(ownerLogin) || !ownerPassword || ownerPassword.length > MAX_PASSWORD_LEN) {
+      res.status(400).json({ error: 'Toʻgʻri login va parolni kiriting.' });
       return;
     }
-    if (adminPassword && !adminLogin) {
-      res.status(400).json({ error: 'Admin loginini kiriting.' });
+    if (adminPassword && (!isValidLogin(adminLogin) || adminPassword.length > MAX_PASSWORD_LEN)) {
+      res.status(400).json({ error: 'Toʻgʻri admin loginini va parolini kiriting.' });
       return;
     }
     if (adminPassword && !isOfficerRank(adminRank)) {
-      res.status(400).json({ error: 'Admin unvoni kamida kichik ofitser (Leytenant) bo‘lishi shart.' });
+      res.status(400).json({ error: 'Admin unvoni kamida kichik ofitser (Leytenant) boʻlishi shart.' });
       return;
     }
 
@@ -361,18 +392,18 @@ async function startServer() {
     }
     const rawLogin = sanitizeStr(req.body?.login, 120).toLowerCase();
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    if (!rawLogin || !password) {
+    if (!rawLogin || !password || password.length > MAX_PASSWORD_LEN || !isValidLogin(rawLogin)) {
       res.status(400).json({ error: 'Login va parolni kiriting.' });
       return;
     }
 
     // Match either by exact login username OR by email
-    const acc =
-      store.accounts[rawLogin] ||
-      Object.values(store.accounts).find((a) => a.email.toLowerCase() === rawLogin);
+    const acc = hasOwn(store.accounts, rawLogin)
+      ? store.accounts[rawLogin]
+      : Object.values(store.accounts).find((a) => a.email.toLowerCase() === rawLogin);
 
     if (!acc || !verifyPassword(password, acc.salt, acc.passwordHash)) {
-      res.status(401).json({ error: 'Login yoki parol noto‘g‘ri.' });
+      res.status(401).json({ error: 'Login yoki parol notoʻgʻri.' });
       return;
     }
 
@@ -404,12 +435,12 @@ async function startServer() {
     const requestType = req.body?.requestType === 'ADMIN' ? 'ADMIN' : 'USER';
     const message = sanitizeStr(req.body?.message, 400);
 
-    if (fullName.length < 3 || !email.includes('@') || !militaryUnit || !militaryRank || !position) {
-      res.status(400).json({ error: 'Barcha majburiy maydonlarni to‘ldiring.' });
+    if (fullName.length < 3 || !isValidEmail(email) || !militaryUnit || !militaryRank || !position) {
+      res.status(400).json({ error: 'Barcha majburiy maydonlarni toʻgʻri toʻldiring.' });
       return;
     }
     if (requestType === 'ADMIN' && !isOfficerRank(militaryRank)) {
-      res.status(400).json({ error: 'Adminlikka faqat kamida kichik ofitser (Leytenant) unvonidagilar so‘rov yubora oladi.' });
+      res.status(400).json({ error: 'Adminlikka faqat kamida kichik ofitser (Leytenant) unvonidagilar soʻrov yubora oladi.' });
       return;
     }
 
@@ -454,15 +485,19 @@ async function startServer() {
     const unit = sanitizeStr(req.body?.unit || '00000-sonli harbiy qism', 100);
     const position = sanitizeStr(req.body?.position || 'Ofitser', 100);
 
-    if (!login) {
-      res.status(400).json({ error: 'Loginni kiriting.' });
+    if (!isValidLogin(login)) {
+      res.status(400).json({ error: 'Toʻgʻri loginni kiriting.' });
+      return;
+    }
+    if (hasOwn(store.accounts, login)) {
+      res.status(409).json({ error: 'Bu login bilan hisob allaqachon mavjud.' });
       return;
     }
     if (!isOfficerRank(rank)) {
-      res.status(400).json({ error: 'Admin unvoni kamida kichik ofitser (Leytenant) bo‘lishi shart.' });
+      res.status(400).json({ error: 'Admin unvoni kamida kichik ofitser (Leytenant) boʻlishi shart.' });
       return;
     }
-    if (!password) {
+    if (!password || password.length > MAX_PASSWORD_LEN) {
       res.status(400).json({ error: 'Parolni kiriting.' });
       return;
     }
@@ -487,6 +522,10 @@ async function startServer() {
 
   app.delete('/api/auth/admins/:login', requireAuth, requireRole(['OWNER']), (req, res) => {
     const login = sanitizeStr(req.params.login, 100).toLowerCase();
+    if (!isValidLogin(login) || !hasOwn(store.accounts, login)) {
+      res.status(404).json({ error: 'Admin topilmadi.' });
+      return;
+    }
     const target = store.accounts[login];
     if (!target || target.role !== 'ADMIN') {
       res.status(404).json({ error: 'Admin topilmadi.' });
@@ -505,8 +544,12 @@ async function startServer() {
     const unit = sanitizeStr(req.body?.unit, 100);
     const position = sanitizeStr(req.body?.position, 100);
 
-    if (!login || !password) {
-      res.status(400).json({ error: 'Login va parolni kiriting.' });
+    if (!isValidLogin(login) || !password || password.length > MAX_PASSWORD_LEN) {
+      res.status(400).json({ error: 'Toʻgʻri login va parolni kiriting.' });
+      return;
+    }
+    if (hasOwn(store.accounts, login)) {
+      res.status(409).json({ error: 'Bu login bilan hisob allaqachon mavjud.' });
       return;
     }
     const { hash, salt } = hashPassword(password);
@@ -530,6 +573,10 @@ async function startServer() {
 
   app.delete('/api/auth/users/:login', requireAuth, requireRole(['OWNER']), (req, res) => {
     const login = sanitizeStr(req.params.login, 100).toLowerCase();
+    if (!isValidLogin(login) || !hasOwn(store.accounts, login)) {
+      res.status(404).json({ error: 'Foydalanuvchi topilmadi.' });
+      return;
+    }
     const target = store.accounts[login];
     if (!target || target.role !== 'USER') {
       res.status(404).json({ error: 'Foydalanuvchi topilmadi.' });
@@ -542,13 +589,17 @@ async function startServer() {
 
   app.patch('/api/auth/requests/:id', requireAuth, requireRole(['OWNER']), (req, res) => {
     const id = sanitizeStr(req.params.id, 100);
-    const decision = req.body?.status === 'approved' ? 'approved' : 'rejected';
-    const found = store.requests.find((r) => r.id === id);
-    if (!found) {
-      res.status(404).json({ error: 'So‘rov topilmadi.' });
+    const rawStatus = req.body?.status;
+    if (rawStatus !== 'approved' && rawStatus !== 'rejected') {
+      res.status(400).json({ error: 'Notoʻgʻri qaror qiymati.' });
       return;
     }
-    found.status = decision;
+    const found = store.requests.find((r) => r.id === id);
+    if (!found) {
+      res.status(404).json({ error: 'Soʻrov topilmadi.' });
+      return;
+    }
+    found.status = rawStatus;
     saveStore(store);
     res.json({ request: found });
   });

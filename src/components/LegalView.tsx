@@ -51,20 +51,47 @@ export function LegalView({ lang, onResetLocalData, onGoHome }: LegalViewProps) 
           </div>
           <p className="text-xs text-[#A9B5AE] leading-relaxed">
             {localizeText(
-              "Savollar va ensiklopediya maqolalari oçiq rasmiy manbalarga asoslanadi: Özbekiston Respublikasi Konstitutsiyasi (2023), Umumharbiy nizomlar (PF-23, 2025-yil 14-fevral), PQ-134 (2026-yil 7-aprel), lex.uz hamda umumqabul qilingan harbiy öquv qöllanmalari.",
+              "Savollar va ensiklopediya maqolalari quyidagi ochiq rasmiy hujjatlarga asoslanadi (ushbu sayt rasmiy davlat organi emas):",
               lang
             )}
           </p>
+          <ul className="text-xs text-[#A9B5AE] space-y-1.5 list-disc pl-4 leading-relaxed">
+            <li>
+              <a
+                href="https://lex.uz/mact/-4723315"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#D4A843] hover:underline"
+              >
+                PQ-3215 (31.01.2020)
+              </a>{' '}
+              — {localizeText("tavsiyanoma testi formati (100 savol, 110 ball, 3 soat).", lang)}
+            </li>
+            <li>
+              <a
+                href="https://lex.uz/docs/6451070"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#D4A843] hover:underline"
+              >
+                Oʻzbekiston Respublikasi Konstitutsiyasi (2023)
+              </a>{' '}
+              — {localizeText("155 modda, 6 boʻlim.", lang)}
+            </li>
+            <li>
+              {localizeText("PF-23 (14.02.2025) — yangi tahrirdagi Umumharbiy nizomlar; 436-II Qonuni (12.12.2002) — umumiy harbiy majburiyat; PQ-134 (07.04.2026) — muddatli xizmatchilar imtiyozlari.", lang)}
+            </li>
+          </ul>
         </div>
 
         <div className="qalqon-card p-5 space-y-2">
           <div className="flex items-center gap-2 text-[#49A57D] font-semibold text-sm">
             <Lock className="w-4 h-4" />
-            {localizeText("Şaxsiy ma'lumotlar nima uçun kerak?", lang)}
+            {localizeText("Shaxsiy ma'lumotlar nima uchun kerak?", lang)}
           </div>
           <p className="text-xs text-[#A9B5AE] leading-relaxed">
             {localizeText(
-              "Foydalanuvçi natijalari, xatolar daftari va takrorlaş jadvali faqat ğazna sifatida qurilmaning özida (localStorage) saqlanadi. İsm örniga taxallus (nickname) işlatiş mumkin. Heç qanday harbiy qism manzili yoki hujjat surati söralmaydi.",
+              "Foydalanuvchi natijalari, xatolar daftari va takrorlash jadvali faqat qurilmaning oʻzida (localStorage) saqlanadi. Avtorizatsiya tokenlari hech qachon localStorageʼda saqlanmaydi. Ism oʻrniga taxallus (nickname) ishlatish mumkin.",
               lang
             )}
           </p>
@@ -77,7 +104,7 @@ export function LegalView({ lang, onResetLocalData, onGoHome }: LegalViewProps) 
           </div>
           <p className="text-xs text-[#A9B5AE] leading-relaxed">
             {localizeText(
-              "Test paytida har bir savoldagi «Savolda xato bor» tugmasi orqali yoki quyidagi elektron poçtaga yozishingiz mumkin:",
+              "Test paytida har bir savoldagi «Savolda xato bor» tugmasi orqali yoki quyidagi elektron pochtaga yozishingiz mumkin:",
               lang
             )}
           </p>
@@ -92,11 +119,11 @@ export function LegalView({ lang, onResetLocalData, onGoHome }: LegalViewProps) 
         <div className="qalqon-card p-5 space-y-3">
           <div className="flex items-center gap-2 text-[#D15C54] font-semibold text-sm">
             <Trash2 className="w-4 h-4" />
-            {localizeText("Öz ma'lumotlaringizni öçiriş", lang)}
+            {localizeText("Oʻz ma'lumotlaringizni oʻchirish", lang)}
           </div>
           <p className="text-xs text-[#A9B5AE] leading-relaxed">
             {localizeText(
-              "Qurilmada saqlangan barça test tarixi, xatolar, eslatmalar va XP natijalarini bir tugma bilan butunlay öçirişingiz mumkin.",
+              "Qurilmada saqlangan barcha test tarixi, xatolar, eslatmalar va XP natijalarini bir tugma bilan butunlay oʻchirishingiz mumkin.",
               lang
             )}
           </p>
@@ -106,7 +133,7 @@ export function LegalView({ lang, onResetLocalData, onGoHome }: LegalViewProps) 
               onClick={() => setConfirmDelete(true)}
               className="px-4 py-2 rounded-xl text-xs font-semibold border border-[#D15C54]/50 bg-[#D15C54]/12 text-[#F5F2EB] hover:bg-[#D15C54]/22 cursor-pointer"
             >
-              {localizeText("Ma'lumotlarni öçiriş", lang)}
+              {localizeText("Ma'lumotlarni oʻchirish", lang)}
             </button>
           ) : (
             <div className="flex items-center gap-2 flex-wrap">
@@ -118,14 +145,14 @@ export function LegalView({ lang, onResetLocalData, onGoHome }: LegalViewProps) 
                 }}
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-[#D15C54] text-white hover:brightness-110 cursor-pointer"
               >
-                {localizeText("Ha, hammasini öçir", lang)}
+                {localizeText("Ha, hammasini oʻchir", lang)}
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmDelete(false)}
                 className="px-3 py-2 rounded-xl text-xs font-semibold btn-sand-secondary cursor-pointer"
               >
-                {localizeText("Bekor qiliş", lang)}
+                {localizeText("Bekor qilish", lang)}
               </button>
             </div>
           )}
@@ -135,14 +162,14 @@ export function LegalView({ lang, onResetLocalData, onGoHome }: LegalViewProps) 
       <div className="flex items-center justify-between gap-4 flex-wrap pt-2">
         <div className="flex items-center gap-2 text-xs text-[#49A57D]">
           <CheckCircle2 className="w-4 h-4" />
-          <span>{localizeText("Barça kiruvçi maydonlar tekşiriladi · admin huquqlari faqat vakolatli şaxsda", lang)}</span>
+          <span>{localizeText("Barcha kiruvchi maydonlar tekshiriladi · admin huquqlari faqat vakolatli shaxsda", lang)}</span>
         </div>
         <button
           type="button"
           onClick={onGoHome}
           className="px-4 py-2 rounded-xl text-xs font-semibold btn-sand-secondary cursor-pointer"
         >
-          {localizeText("Boş sahifaga qaytiş", lang)}
+          {localizeText("Bosh sahifaga qaytish", lang)}
         </button>
       </div>
     </section>

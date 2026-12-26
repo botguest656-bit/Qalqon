@@ -1,6 +1,6 @@
 {
   "name": "QALQON — Armiya Test Platformasi (TS)",
-  "description": "Özbekiston Qurolli Kuçlari şaxsiy tarkibi uçun kanonik savollar bazasi, 100/50/25 biletlar, interaktiv imtihon simulyatori, harbiy ensiklopediya va boşqaruv paneli.",
+  "description": "Oʻzbekiston Qurolli Kuchlari shaxsiy tarkibi uchun kanonik savollar bazasi, 100/50/25 biletlar, interaktiv imtihon simulyatori, harbiy ensiklopediya va boshqaruv paneli.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

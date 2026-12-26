@@ -1,9 +1,15 @@
 import { Printer, Search } from 'lucide-react';
 import { useState } from 'react';
 import { localizeText, type FullTranslations } from '../data/i18n';
-import { BLUEPRINTS, SECTION_ORDER, SECTIONS } from '../data/seed';
+import {
+  BLUEPRINTS,
+  SECTION_ORDER,
+  SECTIONS,
+  TICKET_FULL_DURATION_MIN,
+  TICKET_SPLIT_DURATION_MIN,
+} from '../data/seed';
 import type { LangCode, Question, TicketSplitMode } from '../types/qalqon';
-import { buildNumberedTicket50 } from '../utils/qalqonLogic';
+import { buildNumberedTicket50, getAvailableTicketCount } from '../utils/qalqonLogic';
 
 interface TicketsViewProps {
   t: FullTranslations;
@@ -13,13 +19,13 @@ interface TicketsViewProps {
   onLaunchNumberedTicket: (ticketNum: number, splitMode: TicketSplitMode, part: number) => void;
 }
 
-const RANGES: [number, number][] = [
-  [1, 20],
-  [21, 40],
-  [41, 60],
-  [61, 80],
-  [81, 100],
-];
+function buildTicketRanges(available: number): [number, number][] {
+  const ranges: [number, number][] = [];
+  for (let s = 1; s <= available; s += 20) {
+    ranges.push([s, Math.min(available, s + 19)]);
+  }
+  return ranges;
+}
 
 export function TicketsView({
   t,
@@ -39,20 +45,26 @@ export function TicketsView({
   } | null>(null);
 
   const bp = BLUEPRINTS.Q50;
-  const mins = splitMode === 'full50' ? 50 : 25;
+  const availableTickets = getAvailableTicketCount(questions);
+  const ranges = buildTicketRanges(availableTickets);
+  const safeRangeIdx = Math.min(rangeIdx, Math.max(0, ranges.length - 1));
+  const mins = splitMode === 'full50' ? TICKET_FULL_DURATION_MIN : TICKET_SPLIT_DURATION_MIN;
 
   const ticketNumbers = (() => {
+    if (availableTickets === 0) return [];
     const trimmed = searchNum.trim();
     if (trimmed) {
       const target = Number(trimmed);
-      if (Number.isInteger(target) && target >= 1 && target <= 100) {
+      if (Number.isInteger(target) && target >= 1 && target <= availableTickets) {
         return [target];
       }
-      return Array.from({ length: 100 }, (_, i) => i + 1).filter((n) =>
+      return Array.from({ length: availableTickets }, (_, i) => i + 1).filter((n) =>
         String(n).includes(trimmed)
       );
     }
-    const [start, end] = RANGES[rangeIdx];
+    const range = ranges[safeRangeIdx];
+    if (!range) return [];
+    const [start, end] = range;
     return Array.from({ length: end - start + 1 }, (_, i) => start + i);
   })();
 
@@ -129,7 +141,7 @@ export function TicketsView({
       {/* Range Pagination & Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 no-print">
         <div className="flex items-center gap-1.5 flex-wrap">
-          {RANGES.map(([s, e], i) => (
+          {ranges.map(([s, e], i) => (
             <button
               key={s}
               type="button"
@@ -138,7 +150,7 @@ export function TicketsView({
                 setRangeIdx(i);
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-mono-num font-semibold border cursor-pointer transition-colors ${
-                !searchNum && rangeIdx === i
+                !searchNum && safeRangeIdx === i
                   ? 'bg-sky-500/20 border-sky-400/50 text-sky-200'
                   : 'border-white/10 bg-[#0C1224]/60 text-slate-400 hover:text-slate-100'
               }`}
@@ -162,6 +174,11 @@ export function TicketsView({
       </div>
 
       {/* Ticket Grid */}
+      {ticketNumbers.length === 0 ? (
+        <div className="glass-surface rounded-2xl p-8 text-center text-sm text-slate-400 no-print">
+          {localizeText('Biletlar tuzish uchun tasdiqlangan savollar yetarli emas.', lang)}
+        </div>
+      ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 no-print">
         {ticketNumbers.map((num) => (
           <div key={num} className="glass-surface rounded-2xl p-4 flex flex-col justify-between hover:border-sky-400/35 transition-colors">
@@ -169,7 +186,7 @@ export function TicketsView({
               <div className="flex items-center justify-between text-xs mb-2">
                 <span className="font-bold aurora-gradient-text">Bilet №{num}</span>
                 <span className="font-mono-num text-slate-400">
-                  50 Q · {mins} min
+                  {splitMode === 'full50' ? 50 : 25} {localizeText('savol', lang)} · {mins} {localizeText('daq.', lang)}
                 </span>
               </div>
               <p className="text-[12px] text-slate-400 mb-4 leading-relaxed">
@@ -189,7 +206,7 @@ export function TicketsView({
                 <button
                   type="button"
                   onClick={() => handlePrintPreview(num, 1)}
-                  aria-label={t.ticketsPrint}
+                  aria-label={`${t.ticketsPrint}: №${num}`}
                   title={t.ticketsPrint}
                   className="px-2.5 py-2 rounded-lg border border-white/15 bg-[#0C1224]/70 text-slate-200 hover:border-emerald-400/55 cursor-pointer"
                 >
@@ -217,6 +234,7 @@ export function TicketsView({
           </div>
         ))}
       </div>
+      )}
 
       {/* Printable Preview */}
       {printable && (

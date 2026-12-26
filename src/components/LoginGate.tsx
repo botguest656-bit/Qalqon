@@ -15,7 +15,7 @@ interface LoginGateProps {
 }
 
 const LANG_OPTS: { code: LangCode; label: string }[] = [
-  { code: 'uz-latn', label: 'ÖZ' },
+  { code: 'uz-latn', label: 'OʻZ' },
   { code: 'uz-cyrl', label: 'ЎЗ' },
   { code: 'ru', label: 'RU' },
   { code: 'en', label: 'EN' },
@@ -211,7 +211,7 @@ export function LoginGate({
 
           <p className="text-[11px] text-[#8E9E95] mt-5 text-center leading-relaxed">
             {localizeText(
-              'Diagnostika va ensiklopediyadan röyxatdan ötmasdan ham foydalaniş mumkin.',
+              'Diagnostika va ensiklopediyadan roʻyxatdan oʻtmasdan ham foydalanish mumkin.',
               lang
             )}
           </p>

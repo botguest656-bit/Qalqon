@@ -154,7 +154,7 @@ export function TopicsView({
           </div>
         </div>
 
-        {/* Instant Search Input (supports old sh/ch/o'/g' and new ş/ç/ö/ğ) */}
+        {/* Instant Search Input (supports old sh/ch/o'/g' and new sh/ch/oʻ/gʻ) */}
         <div className="flex flex-col sm:flex-row gap-3 mb-4">
           <label className="relative flex-1">
             <span className="sr-only">{t.topicsSearch}</span>
@@ -163,14 +163,14 @@ export function TopicsView({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={localizeText("Kalit söz, qurol nomi, formula (eski va yangi alifboda: otish = otiş)...", lang)}
+              placeholder={localizeText("Kalit soʻz, qurol nomi, formula (eski va yangi yozuvda: o'q = oʻq)...", lang)}
               className="w-full pl-10 pr-10 py-3 rounded-xl border border-white/15 bg-[#07100D]/90 text-sm text-[#F5F2EB] placeholder:text-[#6D7C74] focus:border-[#D4A843] outline-none transition-colors"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                aria-label="Clear search"
+                aria-label={localizeText('Qidiruvni tozalash', lang)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-[#A8B6AD] hover:text-[#F5F2EB] cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -243,7 +243,7 @@ export function TopicsView({
                 onClick={() => setMode('questions')}
                 className="btn-gold-primary px-4 py-2 rounded-xl text-xs cursor-pointer"
               >
-                {localizeText('Savollar ichidan ko‘rish', lang)} ({questionMatches.length})
+                {localizeText('Savollar ichidan koʻrish', lang)} ({questionMatches.length})
               </button>
             )}
           </div>
@@ -297,7 +297,7 @@ export function TopicsView({
                         type="button"
                         onClick={() => setInfoTopic(topic)}
                         title={t.topicsInfoBtn}
-                        aria-label={t.topicsInfoBtn}
+                        aria-label={`${t.topicsInfoBtn}: ${localizeText(topic.id, lang)}`}
                         className="py-2.5 px-3 rounded-xl text-xs font-semibold border border-white/15 bg-[#0C1224]/70 text-slate-200 hover:border-sky-400/55 cursor-pointer"
                       >
                         <BookOpen className="w-4 h-4" />
@@ -317,7 +317,7 @@ export function TopicsView({
               <strong className="font-mono-num text-white">
                 {formatNumberSpaced(questionMatches.length)}
               </strong>{' '}
-              {questionMatches.length > 40 ? localizeText('(dastlabki 40 tasi ko‘rsatilmoqda)', lang) : ''}
+              {questionMatches.length > 40 ? localizeText('(dastlabki 40 tasi koʻrsatilmoqda)', lang) : ''}
             </span>
             {query && (
               <button
@@ -373,7 +373,7 @@ export function TopicsView({
                           onClick={() => toggleReveal(item.id)}
                           className="w-full py-2 px-3 rounded-xl border border-dashed border-white/20 bg-[#060914]/55 text-xs font-semibold text-sky-300 hover:border-sky-400/60 hover:text-white transition-colors cursor-pointer"
                         >
-                          {localizeText('Javobni ko‘rsatish', lang)}
+                          {localizeText('Javobni koʻrsatish', lang)}
                         </button>
                       )}
                     </div>

@@ -68,6 +68,7 @@ export interface GlossaryTerm {
   definition: string;
   abbr?: string;
   relatedSlug?: string;
+  source?: string;
 }
 
 export interface ExamHistoryEntry {
@@ -168,6 +169,8 @@ export interface ExamSession {
   answers: Record<number, string>;
   flagged: Record<number, boolean>;
   remaining: number;
+  totalDurationSec?: number;
+  usePerQuestionTimer?: boolean;
   perQuestionRemaining: number;
   perQuestionLimit: number;
   finished: boolean;

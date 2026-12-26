@@ -133,10 +133,8 @@ export interface FullTranslations {
   examFinishConfirm: string;
   examMapTitle: string;
   examFinishAndResult: string;
-  examPassed: string;
-  examContinue: string;
-  examPassedTitle: string;
-  examContinueTitle: string;
+  examResultBadge: string;
+  examResultTitle: string;
   examRetryMistakes: string;
   examGoDashboard: string;
   examWrongReview: string;
@@ -292,9 +290,9 @@ const UZ_LATN: FullTranslations = {
   howTitle: 'Platforma qanday ishlaydi',
   howDesc: 'Har bir savol yagona aniq faktga asoslangan va 5 000 savol ichida birortasi takrorlanmaydi.',
   step1Label: '24 ta fan', step1Title: 'Bo‘limlab o‘rganing', step1Desc: '19 ta jangovar fan, Qurol-yarog‘ TTX, Ma’naviy-ma’rifiy, Mantiq, Matematika va Fizika.',
-  step2Label: '3D Ensiklopediya', step2Title: 'Real tasavvur', step2Desc: '10 ta noyob fotorealistik 3D studiya renderlari, TTX jadvallari va 68 ta termin lug‘ati.',
+  step2Label: '3D Ensiklopediya', step2Title: 'Real tasavvur', step2Desc: '10 ta noyob fotorealistik 3D studiya renderlari, TTX jadvallari va 150+ ta manbali termin lugʻati.',
   step3Label: '100 ta bilet', step3Title: '50 yoki 2×25', step3Desc: 'Ketma-ket tuzilgan 100 ta bilet — to‘liq 50 savol yoki 2 ta 25 talik qismda yeching.',
-  step4Label: 'Imtihon 100', step4Title: 'Taymer va tahlil', step4Desc: 'Aralash 100 savol, har biriga 45 soniya taymer, ogohlantiruvchi signal va 24 fan radari.',
+  step4Label: 'Imtihon 100', step4Title: 'Taymer va tahlil', step4Desc: 'Aralash 100 savol, 3 soat (180 daq.), maks. 110 ball, ixtiyoriy savol taymeri va 24 fan radari.',
   dailyBadge: 'Tezkor mashq · 10 savol',
   dailyTitle: 'Bugungi qisqa tayyorgarlik',
   dailyDesc: '5 ta bo‘limdan tasodifiy 10 savol yechib, kuningiz seriyasini saqlang va +50 XP oling.',
@@ -302,7 +300,7 @@ const UZ_LATN: FullTranslations = {
   dailyTicketsBtn: '100 ta biletni ochish',
   formatsTitle: 'Biletlar va Imtihon tuzilmasi',
   formatsDesc: 'Har bir 50 talik biletda: Jangovar (20), Ma’naviy-ma’rifiy (10), Mantiq (10), Matematika (5), Fizika (5).',
-  fmt100Sub: 'Rasmiy simulyator · 100 savol', fmt100Title: 'Imtihon 100', fmt100Desc: 'Barcha 5 000 savol va variantlar tasodifiy aralashtiriladi · 45 s/savol',
+  fmt100Sub: 'Rasmiy simulyator · 100 savol', fmt100Title: 'Imtihon 100', fmt100Desc: '3 soat (180 daq.), maks. 110 ball · ixtiyoriy savol taymeri',
   fmt50Sub: 'To‘liq bilet · 50 daqiqa', fmt50Title: '1 × 50 savol', fmt50Desc: '20 jangovar · 10 ma’naviy · 10 mantiq · 5 matematika · 5 fizika',
   fmt25Sub: 'Qulay bo‘linma · 2 × 25 daqiqa', fmt25Title: '2 × 25 savol', fmt25Desc: 'Har bir biletni ikki qismga bo‘lib (1–25 va 26–50) yechish imkoniyati',
   openFormat: 'Bo‘limni ochish',
@@ -362,10 +360,8 @@ const UZ_LATN: FullTranslations = {
   examFinishConfirm: 'Imtihonni hozir yakunlaysizmi?',
   examMapTitle: 'Savollar xaritasi',
   examFinishAndResult: 'Yakunlash va natija',
-  examPassed: '✓ O‘TDINGIZ',
-  examContinue: 'DAVOM ETING',
-  examPassedTitle: 'Tabriklaymiz! Imtihondan o‘tdingiz',
-  examContinueTitle: 'Mashqni davom ettiring',
+  examResultBadge: 'YAKUNIY NATIJA',
+  examResultTitle: 'Imtihon natijalari tahlili',
   examRetryMistakes: 'Xatolarni qayta yechish',
   examGoDashboard: 'Kabinetga o‘tish',
   examWrongReview: 'Xato javoblar tahlili',
@@ -522,9 +518,9 @@ const UZ_CYRL: FullTranslations = {
   howTitle: 'Платформа қандай ишлайди',
   howDesc: 'Ҳар бир савол ягона аниқ фактга асосланган ва 5 000 савол ичида бирортаси такрорланмайди.',
   step1Label: '24 та фан', step1Title: 'Бўлимлаб ўрганинг', step1Desc: '19 та жанговар фан, Қурол-яроғ ТТХ, Маънавий-маърифий, Мантиқ, Математика ва Физика.',
-  step2Label: '3D Энциклопедия', step2Title: 'Реал тасаввур', step2Desc: '6 та фотореалистик 3D студия рендерлари, ТТХ жадваллари ва 68 та термин луғати.',
+  step2Label: '3D Энциклопедия', step2Title: 'Реал тасаввур', step2Desc: '10 та ноёб фотореалистик 3D студия рендерлари, ТТХ жадваллари ва 150+ та манбали термин луғати.',
   step3Label: '100 та билет', step3Title: '50 ёки 2×25', step3Desc: 'Кетма-кет тузилган 100 та билет — тўлиқ 50 савол ёки 2 та 25 талик қисмда ечинг.',
-  step4Label: 'Имтиҳон 100', step4Title: 'Таймер ва таҳлил', step4Desc: 'Аралаш 100 савол, ҳар бирига 45 сония таймер, огоҳлантирувчи сигнал ва 24 фан радари.',
+  step4Label: 'Имтиҳон 100', step4Title: 'Таймер ва таҳлил', step4Desc: 'Аралаш 100 савол, 3 соат (180 дақ.), макс. 110 балл, ихтиёрий савол таймери ва 24 фан радари.',
   dailyBadge: 'Тезкор машқ · 10 савол',
   dailyTitle: 'Бугунги қисқа тайёргарлик',
   dailyDesc: '5 та бўлимдан тасодифий 10 савол ечиб, кунингиз сериясини сақланг ва +50 XP олинг.',
@@ -532,7 +528,7 @@ const UZ_CYRL: FullTranslations = {
   dailyTicketsBtn: '100 та билетни очиш',
   formatsTitle: 'Билетлар ва Имтиҳон тузилмаси',
   formatsDesc: 'Ҳар бир 50 талик билетда: Жанговар (20), Маънавий-маърифий (10), Мантиқ (10), Математика (5), Физика (5).',
-  fmt100Sub: 'Расмий симулятор · 100 савол', fmt100Title: 'Имтиҳон 100', fmt100Desc: 'Барча 5 000 савол ва вариантлар тасодифий аралаштирилади · 45 с/савол',
+  fmt100Sub: 'Расмий симулятор · 100 савол', fmt100Title: 'Имтиҳон 100', fmt100Desc: '3 соат (180 дақ.), макс. 110 балл · ихтиёрий савол таймери',
   fmt50Sub: 'Тўлиқ билет · 50 дақиқа', fmt50Title: '1 × 50 савол', fmt50Desc: '20 жанговар · 10 маънавий · 10 мантиқ · 5 математика · 5 физика',
   fmt25Sub: 'Қулай бўлинма · 2 × 25 дақиқа', fmt25Title: '2 × 25 савол', fmt25Desc: 'Ҳар бир билетни икки қисмга бўлиб (1–25 ва 26–50) ечиш имконияти',
   openFormat: 'Бўлимни очиш',
@@ -592,10 +588,8 @@ const UZ_CYRL: FullTranslations = {
   examFinishConfirm: 'Имтиҳонни ҳозир якунлайсизми?',
   examMapTitle: 'Саволлар харитаси',
   examFinishAndResult: 'Якунлаш ва натижа',
-  examPassed: '✓ ЎТДИНГИЗ',
-  examContinue: 'ДАВОМ ЭТИНГ',
-  examPassedTitle: 'Табриклаймиз! Имтиҳондан ўтдингиз',
-  examContinueTitle: 'Машқни давом эттиринг',
+  examResultBadge: 'ЯКУНИЙ НАТИЖА',
+  examResultTitle: 'Имтиҳон натижалари таҳлили',
   examRetryMistakes: 'Хатоларни қайта ечиш',
   examGoDashboard: 'Кабинетга ўтиш',
   examWrongReview: 'Хато жавоблар таҳлили',
@@ -752,9 +746,9 @@ const RU: FullTranslations = {
   howTitle: 'Как работает платформа',
   howDesc: 'Каждый вопрос проверяет один точный факт без дубликатов.',
   step1Label: '24 предмета', step1Title: 'По разделам', step1Desc: '19 боевых дисциплин, ТТХ оружия, Духовная, Логика, Математика и Физика.',
-  step2Label: '3D Энциклопедия', step2Title: 'Визуальная база', step2Desc: '6 фотореалистичных 3D-рендеров, таблицы ТТХ и словарь из 68 терминов.',
+  step2Label: '3D Энциклопедия', step2Title: 'Визуальная база', step2Desc: '10 уникальных фотореалистичных 3D-рендеров, таблицы ТТХ и словарь из 150+ терминов с источниками.',
   step3Label: '100 билетов', step3Title: '50 или 2×25', step3Desc: 'Последовательные билеты по 50 вопросов с разбивкой 1×50 или 2×25.',
-  step4Label: 'Экзамен 100', step4Title: 'Таймер и радар', step4Desc: '100 случайных вопросов, 45 сек на вопрос, звуковые сигналы и радар по 24 предметам.',
+  step4Label: 'Экзамен 100', step4Title: 'Таймер и радар', step4Desc: '100 случайных вопросов, 3 часа (180 мин), макс. 110 баллов, опциональный таймер на вопрос и радар.',
   dailyBadge: 'Быстрая тренировка · 10 вопросов',
   dailyTitle: 'Короткая разминка дня',
   dailyDesc: 'Решите 10 случайных вопросов из 5 разделов и получите +50 XP.',
@@ -762,7 +756,7 @@ const RU: FullTranslations = {
   dailyTicketsBtn: 'Открыть 100 билетов',
   formatsTitle: 'Структура билетов и экзамена',
   formatsDesc: 'В каждом билете на 50 вопросов: Боевая (20), Духовная (10), Логика (10), Математика (5), Физика (5).',
-  fmt100Sub: 'Официальный симулятор · 100 вопросов', fmt100Title: 'Экзамен 100', fmt100Desc: 'Все вопросы и варианты A/B/C/D перемешаны · 45 с/вопрос',
+  fmt100Sub: 'Официальный симулятор · 100 вопросов', fmt100Title: 'Экзамен 100', fmt100Desc: '3 часа (180 мин), макс. 110 баллов · опциональный таймер на вопрос',
   fmt50Sub: 'Полный билет · 50 минут', fmt50Title: '1 × 50 вопросов', fmt50Desc: '20 боевая · 10 духовная · 10 логика · 5 математика · 5 физика',
   fmt25Sub: 'Две части · 2 × 25 минут', fmt25Title: '2 × 25 вопросов', fmt25Desc: 'Удобная разбивка каждого билета (1–25 и 26–50)',
   openFormat: 'Открыть раздел',
@@ -822,10 +816,8 @@ const RU: FullTranslations = {
   examFinishConfirm: 'Завершить экзамен сейчас?',
   examMapTitle: 'Карта вопросов',
   examFinishAndResult: 'Завершить и результат',
-  examPassed: '✓ СДАНО',
-  examContinue: 'ПРОДОЛЖАЙТЕ',
-  examPassedTitle: 'Поздравляем! Экзамен сдан',
-  examContinueTitle: 'Продолжайте практику',
+  examResultBadge: 'ИТОГОВЫЙ РЕЗУЛЬТАТ',
+  examResultTitle: 'Разбор результатов экзамена',
   examRetryMistakes: 'Повторить ошибки',
   examGoDashboard: 'В кабинет',
   examWrongReview: 'Разбор ошибок',
@@ -982,9 +974,9 @@ const EN: FullTranslations = {
   howTitle: 'How the platform works',
   howDesc: 'Every single question tests one exact fact with zero duplicates across all 5,000 items.',
   step1Label: '24 Subjects', step1Title: 'Learn by topic', step1Desc: '19 combat subjects, Weapon TTX, Civic-Spiritual, Logic, Math, and Physics.',
-  step2Label: '3D Encyclopedia', step2Title: 'Photorealistic 3D', step2Desc: '6 photorealistic 3D studio renders, TTX specs, and a 68-term military glossary.',
+  step2Label: '3D Encyclopedia', step2Title: 'Photorealistic 3D', step2Desc: '10 unique photorealistic 3D studio renders, TTX specs, and 150+ sourced glossary terms.',
   step3Label: '100 Tickets', step3Title: '50 or 2×25', step3Desc: 'Sequential 50-question tickets ready to take full or in two 25-question halves.',
-  step4Label: 'Exam 100', step4Title: 'Timer & Radar', step4Desc: '100 shuffled questions, 45s per-question timer, audio warnings, and 24-subject RadarChart.',
+  step4Label: 'Exam 100', step4Title: 'Timer & Radar', step4Desc: '100 shuffled questions, 3 hours (180 min), max 110 points, optional per-question timer, and 24-subject radar.',
   dailyBadge: 'Quick Drill · 10 Questions',
   dailyTitle: 'Today’s quick drill',
   dailyDesc: 'Keep your streak alive with 10 random questions across 5 sections (+50 XP).',
@@ -992,7 +984,7 @@ const EN: FullTranslations = {
   dailyTicketsBtn: 'Browse 100 Tickets',
   formatsTitle: 'Ticket & Exam Blueprints',
   formatsDesc: 'Each 50-question ticket contains: Combat (20), Spiritual (10), Logic (10), Math (5), Physics (5).',
-  fmt100Sub: 'Official Simulator · 100 Qs', fmt100Title: 'Exam 100', fmt100Desc: 'All 5,000 questions and A/B/C/D options randomly shuffled · 45s/Q',
+  fmt100Sub: 'Official Simulator · 100 Qs', fmt100Title: 'Exam 100', fmt100Desc: '3 hours (180 min), max 110 pts · optional per-question timer',
   fmt50Sub: 'Full ticket · 50 min', fmt50Title: '1 × 50 Questions', fmt50Desc: '20 combat · 10 spiritual · 10 logic · 5 math · 5 physics',
   fmt25Sub: 'Split in half · 2 × 25 min', fmt25Title: '2 × 25 Questions', fmt25Desc: 'Take Part 1 (1–25) or Part 2 (26–50) at your own pace',
   openFormat: 'Open Format',
@@ -1052,10 +1044,8 @@ const EN: FullTranslations = {
   examFinishConfirm: 'Finish the exam now?',
   examMapTitle: 'Question Map',
   examFinishAndResult: 'Finish & Results',
-  examPassed: '✓ PASSED',
-  examContinue: 'KEEP GOING',
-  examPassedTitle: 'Congratulations! You Passed',
-  examContinueTitle: 'Keep Practicing',
+  examResultBadge: 'FINAL RESULT',
+  examResultTitle: 'Exam Result Breakdown',
   examRetryMistakes: 'Retry Mistakes',
   examGoDashboard: 'Go to Dashboard',
   examWrongReview: 'Review Incorrect Answers',
@@ -1182,20 +1172,28 @@ export function toNewUzbekAlphabet(input: string): string {
     });
   }
 
-  // Handle legacy o'/o‘/ō -> ö, g'/g‘ -> ğ, sh -> ş, ch -> ç while preserving apostrophes (ma'naviy, ta'lim, e'lon)
+  // Strict New Uzbek Latin: oʻ/gʻ (U+02BB), tutuq belgisi ʼ (U+02BC), sh, ch, ng.
+  // Also normalize any legacy Turkish letters (ş, ç, ö, ğ, ı, İ) if encountered.
   out = out
-    .replace(/O['’‘ʻʼ`]/g, 'Ö')
-    .replace(/o['’‘ʻʼ`]/g, 'ö')
-    .replace(/Ō/g, 'Ö')
-    .replace(/ō/g, 'ö')
-    .replace(/G['’‘ʻʼ`]/g, 'Ğ')
-    .replace(/g['’‘ʻʼ`]/g, 'ğ')
-    .replace(/SH/g, 'Ş')
-    .replace(/Sh/g, 'Ş')
-    .replace(/sh/g, 'ş')
-    .replace(/CH/g, 'Ç')
-    .replace(/Ch/g, 'Ç')
-    .replace(/ch/g, 'ç');
+    .replace(/İ/g, 'I')
+    .replace(/ı/g, 'i')
+    .replace(/Ö/g, 'O\u02BB')
+    .replace(/ö/g, 'o\u02BB')
+    .replace(/Ō/g, 'O\u02BB')
+    .replace(/ō/g, 'o\u02BB')
+    .replace(/Ğ/g, 'G\u02BB')
+    .replace(/ğ/g, 'g\u02BB')
+    .replace(/Ş(?=[A-Z\u02BB\u02BC])/g, 'SH')
+    .replace(/Ş/g, 'Sh')
+    .replace(/ş/g, 'sh')
+    .replace(/Ç(?=[A-Z\u02BB\u02BC])/g, 'CH')
+    .replace(/Ç/g, 'Ch')
+    .replace(/ç/g, 'ch')
+    .replace(/O['’‘ʻʼ`]/g, 'O\u02BB')
+    .replace(/o['’‘ʻʼ`]/g, 'o\u02BB')
+    .replace(/G['’‘ʻʼ`]/g, 'G\u02BB')
+    .replace(/g['’‘ʻʼ`]/g, 'g\u02BB')
+    .replace(/([A-Za-z])['’‘`]([A-Za-z])/g, '$1\u02BC$2');
 
   return out.replace(/\uE000(\d+)\uE001/g, (_m, idx) => saved[Number(idx)] ?? '');
 }
@@ -1285,26 +1283,26 @@ export function toUzCyrl(input: string): string {
 }
 
 const DYNAMIC_PHRASES_RU: [RegExp, string][] = [
-  [/kalibri neça mm\?/gi, 'калибр (мм)?'],
-  [/kalibri qança\?/gi, 'калибр?'],
-  [/öqdon siğimi neçta\?/gi, 'ёмкость магазина?'],
-  [/möljalga oliş uzoqligi neça m\?/gi, 'прицельная дальность (м)?'],
-  [/samarali otiş uzoqligi neça m\?/gi, 'эффективная дальность (м)?'],
-  [/massasi qança\?/gi, 'масса?'],
-  [/boşlanğiç öq tezligi neça m\/s\?/gi, 'начальная скорость пули (м/с)?'],
-  [/neça m\?/gi, 'сколько метров?'],
-  [/neçta\?/gi, 'сколько?'],
-  [/qança\?/gi, 'сколько?'],
+  [/kalibri necha mm\?/gi, 'калибр (мм)?'],
+  [/kalibri qancha\?/gi, 'калибр?'],
+  [/o[ʻ'‘’]qdon sig[ʻ'‘’]imi nechta\?/gi, 'ёмкость магазина?'],
+  [/mo[ʻ'‘’]ljalga olish uzoqligi necha m\?/gi, 'прицельная дальность (м)?'],
+  [/samarali otish uzoqligi necha m\?/gi, 'эффективная дальность (м)?'],
+  [/massasi qancha\?/gi, 'масса?'],
+  [/boshlang[ʻ'‘’]ich o[ʻ'‘’]q tezligi necha m\/s\?/gi, 'начальная скорость пули (м/с)?'],
+  [/necha m\?/gi, 'сколько метров?'],
+  [/nechta\?/gi, 'сколько?'],
+  [/qancha\?/gi, 'сколько?'],
   [/qaysi yilda\?/gi, 'в каком году?'],
   [/qaysi moddada\?/gi, 'в какой статье?'],
-  [/Tenglamani yeçing:/gi, 'Решите уравнение:'],
+  [/Tenglamani yeching:/gi, 'Решите уравнение:'],
   [/Sonlar qatoridagi keyingi sonni toping:/gi, 'Найдите следующее число ряда:'],
   [/ta patron/gi, 'патронов'],
   [/daqiqa/gi, 'мин'],
   [/soat/gi, 'ч'],
   [/soniya/gi, 'сек'],
   [/nafar/gi, 'чел.'],
-  [/Otiş tayyorgarligi/gi, 'Огневая подготовка'],
+  [/Otish tayyorgarligi/gi, 'Огневая подготовка'],
   [/Taktik tayyorgarlik/gi, 'Тактическая подготовка'],
   [/Saf tayyorgarligi/gi, 'Строевая подготовка'],
   [/Harbiy nizomlar va huquq/gi, 'Воинские уставы и право'],
@@ -1317,13 +1315,13 @@ const DYNAMIC_PHRASES_RU: [RegExp, string][] = [
   [/Razvedka tayyorgarligi/gi, 'Разведывательная подготовка'],
   [/Havo hujumidan mudofaa/gi, 'ПВО (Противовоздушная оборона)'],
   [/Artilleriya asoslari/gi, 'Основы артиллерии'],
-  [/Togʼ va desant tayyorgarligi/gi, 'Горная и десантная подготовка'],
-  [/Qorovul va içki xizmat/gi, 'Караульная и внутренняя служба'],
-  [/Logistika va taʼminot/gi, 'Логистика и тыловое обеспечение'],
+  [/Tog[ʻʼ'‘’] va desant tayyorgarligi/gi, 'Горная и десантная подготовка'],
+  [/Qorovul va ichki xizmat/gi, 'Караульная и внутренняя служба'],
+  [/Logistika va ta[ʼ'‘’]minot/gi, 'Логистика и тыловое обеспечение'],
   [/Xavfsizlik qoidalari/gi, 'Техника безопасности'],
   [/Harbiy rahbarlik va intizom/gi, 'Военное руководство и дисциплина'],
-  [/Qurol-yarogʼ TTX/gi, 'ТТХ вооружения'],
-  [/Maʼnaviy-maʼrifiy tayyorgarlik/gi, 'Духовно-просветительская подготовка'],
+  [/Qurol-yarog[ʻʼ'‘’] TTX/gi, 'ТТХ вооружения'],
+  [/Ma[ʼ'‘’]naviy-ma[ʼ'‘’]rifiy tayyorgarlik/gi, 'Духовно-просветительская подготовка'],
   [/Mantiqiy savollar/gi, 'Логические задачи'],
   [/Matematika/gi, 'Математика'],
   [/Fizika/gi, 'Физика'],
@@ -1331,25 +1329,25 @@ const DYNAMIC_PHRASES_RU: [RegExp, string][] = [
 ];
 
 const DYNAMIC_PHRASES_EN: [RegExp, string][] = [
-  [/kalibri neça mm\?/gi, 'caliber (mm)?'],
-  [/kalibri qança\?/gi, 'caliber?'],
-  [/öqdon siğimi neçta\?/gi, 'magazine capacity?'],
-  [/möljalga oliş uzoqligi neça m\?/gi, 'sighting range (m)?'],
-  [/samarali otiş uzoqligi neça m\?/gi, 'effective range (m)?'],
-  [/massasi qança\?/gi, 'mass/weight?'],
-  [/boşlanğiç öq tezligi neça m\/s\?/gi, 'muzzle velocity (m/s)?'],
-  [/neça m\?/gi, 'how many meters?'],
-  [/neçta\?/gi, 'how many?'],
-  [/qança\?/gi, 'how much?'],
+  [/kalibri necha mm\?/gi, 'caliber (mm)?'],
+  [/kalibri qancha\?/gi, 'caliber?'],
+  [/o[ʻ'‘’]qdon sig[ʻ'‘’]imi nechta\?/gi, 'magazine capacity?'],
+  [/mo[ʻ'‘’]ljalga olish uzoqligi necha m\?/gi, 'sighting range (m)?'],
+  [/samarali otish uzoqligi necha m\?/gi, 'effective range (m)?'],
+  [/massasi qancha\?/gi, 'mass/weight?'],
+  [/boshlang[ʻ'‘’]ich o[ʻ'‘’]q tezligi necha m\/s\?/gi, 'muzzle velocity (m/s)?'],
+  [/necha m\?/gi, 'how many meters?'],
+  [/nechta\?/gi, 'how many?'],
+  [/qancha\?/gi, 'how much?'],
   [/qaysi yilda\?/gi, 'in which year?'],
-  [/Tenglamani yeçing:/gi, 'Solve the equation:'],
+  [/Tenglamani yeching:/gi, 'Solve the equation:'],
   [/Sonlar qatoridagi keyingi sonni toping:/gi, 'Find the next number in sequence:'],
   [/ta patron/gi, 'rounds'],
   [/daqiqa/gi, 'min'],
   [/soat/gi, 'hr'],
   [/soniya/gi, 'sec'],
   [/nafar/gi, 'personnel'],
-  [/Otiş tayyorgarligi/gi, 'Marksmanship Training'],
+  [/Otish tayyorgarligi/gi, 'Marksmanship Training'],
   [/Taktik tayyorgarlik/gi, 'Tactical Training'],
   [/Saf tayyorgarligi/gi, 'Drill & Formations'],
   [/Harbiy nizomlar va huquq/gi, 'Military Regulations & Law'],
@@ -1362,13 +1360,13 @@ const DYNAMIC_PHRASES_EN: [RegExp, string][] = [
   [/Razvedka tayyorgarligi/gi, 'Reconnaissance'],
   [/Havo hujumidan mudofaa/gi, 'Air Defense'],
   [/Artilleriya asoslari/gi, 'Artillery Basics'],
-  [/Togʼ va desant tayyorgarligi/gi, 'Mountain & Airborne Ops'],
-  [/Qorovul va içki xizmat/gi, 'Guard & Garrison Duty'],
-  [/Logistika va taʼminot/gi, 'Logistics & Supply'],
+  [/Tog[ʻʼ'‘’] va desant tayyorgarligi/gi, 'Mountain & Airborne Ops'],
+  [/Qorovul va ichki xizmat/gi, 'Guard & Garrison Duty'],
+  [/Logistika va ta[ʼ'‘’]minot/gi, 'Logistics & Supply'],
   [/Xavfsizlik qoidalari/gi, 'Safety Protocols'],
   [/Harbiy rahbarlik va intizom/gi, 'Leadership & Discipline'],
-  [/Qurol-yarogʼ TTX/gi, 'Weapon Specifications (TTX)'],
-  [/Maʼnaviy-maʼrifiy tayyorgarlik/gi, 'Civic & Spiritual Education'],
+  [/Qurol-yarog[ʻʼ'‘’] TTX/gi, 'Weapon Specifications (TTX)'],
+  [/Ma[ʼ'‘’]naviy-ma[ʼ'‘’]rifiy tayyorgarlik/gi, 'Civic & Spiritual Education'],
   [/Mantiqiy savollar/gi, 'Logical Reasoning'],
   [/Matematika/gi, 'Mathematics'],
   [/Fizika/gi, 'Physics'],

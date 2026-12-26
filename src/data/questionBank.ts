@@ -55,8 +55,32 @@ function makeQ(
     }
     if (uniqueWrongs.length === 3) break;
   }
-  const fillers = ['Boshqa nizomda belgilanadi', 'Faqat alohida buyruq bilan', 'Bunday qiymat mavjud emas'];
-  for (const fl of fillers) {
+  if (uniqueWrongs.length < 3) {
+    const numMatch = String(answer).trim().match(/^(-?\d+(?:[.,]\d+)?)(.*)$/);
+    if (numMatch) {
+      const val = parseFloat(numMatch[1].replace(',', '.'));
+      const suffix = numMatch[2] || '';
+      const isComma = numMatch[1].includes(',');
+      const isInt = Number.isInteger(val);
+      const deltas = isInt
+        ? [1, -1, 2, -2, 3, 4, 5, 10, -5, 12, 20, -10]
+        : [0.5, -0.5, 1, -1, 2, 1.5, 3];
+      for (const d of deltas) {
+        if (uniqueWrongs.length === 3) break;
+        const candNum = val + d;
+        if (val >= 0 && candNum < 0) continue;
+        let formatted = isInt ? String(Math.round(candNum)) : candNum.toFixed(1).replace(/\.0$/, '');
+        if (isComma) formatted = formatted.replace('.', ',');
+        const cand = `${formatted}${suffix}`;
+        if (!seen.has(cand.toLowerCase())) {
+          seen.add(cand.toLowerCase());
+          uniqueWrongs.push(cand);
+        }
+      }
+    }
+  }
+  const safeFallbacks = ['Aniqlangan me’yordan ikki barobar katta', 'Hisob-kitobdagi qiymatning yarmi', 'Amaliy qo‘llanishda qo‘shimcha tuzatma'];
+  for (const fl of safeFallbacks) {
     if (uniqueWrongs.length === 3) break;
     if (!seen.has(fl.toLowerCase())) {
       seen.add(fl.toLowerCase());
@@ -259,9 +283,9 @@ const COMBAT_QA_CONCEPTS: Array<{ topic: string; q: string; a: string; w: [strin
   { topic: 'OQQH', q: 'Radiatsiyaning biologik ta’sirini o‘lchovchi SI birligi qaysi?', a: 'Zivert (Sv)', w: ['Paskal (Pa)', 'Nyuton (N)', 'Vatt (W)'], exp: 'Ekvivalent va samarali nurlanish dozasi Zivert (Sv) da o‘lchanadi.' },
   { topic: 'OQQH', q: 'Yutilgan nurlanish dozasining SI birligi nima?', a: 'Grey (Gy)', w: ['Om (Ω)', 'Amper (A)', 'Volt (V)'], exp: '1 Gy = 1 J/kg yutilgan ionlashtiruvchi nurlanish energiyasi.' },
   // Guard duty
-  { topic: 'Qorovul va içki xizmat', q: 'Qorovul almashinuvida soqchi qachon postni topshiradi?', a: 'Faqat qorovul boshlig‘i yoki uning yordamchisi ishtirokida', w: ['O‘z xohishiga ko‘ra', 'Telefon qo‘ng‘irog‘idan keyin', 'Yangi askar yolg‘iz kelganda'], exp: 'Postni topshirish qat’iy nizomiy tartibda amalga oshiriladi.' },
-  { topic: 'Qorovul va içki xizmat', q: '“Qorovulga, qurol!” buyrug‘ida qorovulchilar nima qiladi?', a: 'Qurolni olib saf tortib, jangovar tayyorgarlikka o‘tadi', w: ['Uxlashga ketadi', 'Qurolni omborga topshiradi', 'Chiqish eshigini qulflab qochadi'], exp: 'Tashqi xavf yoki tekshiruvda tezkor jangovar saf tuziladi.' },
-  { topic: 'Qorovul va içki xizmat', q: 'Harbiy qismda kundalik navbatchilik (naryad) muddati qancha?', a: '24 soat (bir sutka)', w: ['6 soat', '12 soat', '48 soat'], exp: 'Sutkalik naryad 24 soat xizmat olib boradi.' },
+  { topic: 'Qorovul va ichki xizmat', q: 'Qorovul almashinuvida soqchi qachon postni topshiradi?', a: 'Faqat qorovul boshlig‘i yoki uning yordamchisi ishtirokida', w: ['O‘z xohishiga ko‘ra', 'Telefon qo‘ng‘irog‘idan keyin', 'Yangi askar yolg‘iz kelganda'], exp: 'Postni topshirish qat’iy nizomiy tartibda amalga oshiriladi.' },
+  { topic: 'Qorovul va ichki xizmat', q: '“Qorovulga, qurol!” buyrug‘ida qorovulchilar nima qiladi?', a: 'Qurolni olib saf tortib, jangovar tayyorgarlikka o‘tadi', w: ['Uxlashga ketadi', 'Qurolni omborga topshiradi', 'Chiqish eshigini qulflab qochadi'], exp: 'Tashqi xavf yoki tekshiruvda tezkor jangovar saf tuziladi.' },
+  { topic: 'Qorovul va ichki xizmat', q: 'Harbiy qismda kundalik navbatchilik (naryad) muddati qancha?', a: '24 soat (bir sutka)', w: ['6 soat', '12 soat', '48 soat'], exp: 'Sutkalik naryad 24 soat xizmat olib boradi.' },
   // Engineering
   { topic: 'Muhandislik tayyorgarligi', q: 'BSL-110 katta sapyor belkuragining umumiy uzunligi qancha?', a: '110 sm', w: ['50 sm', '75 sm', '180 sm'], exp: 'BSL — bolshaya sapernaya lopata, 110 sm.' },
   { topic: 'Muhandislik tayyorgarligi', q: 'Yotib otish uchun yakka okopni (170×60×30 sm) qazish me’yori taxminan qancha?', a: '25–30 daqiqa', w: ['2 daqiqa', '4 soat', '6 soat'], exp: 'O‘rtacha tuproqda 25–30 daqiqa ichida MPL-50 bilan qaziladi.' },
@@ -452,7 +476,7 @@ function generateAll5000(): Question[] {
       add(makeQ(nextId(), `${w.name} qurolining ishlatadigan kalibr-patroni qaysi?`, w.cal, pickOthers(allCals, w.cal, w.name + 'cal'), 'Qurol-yarogʼ TTX', 'COMBAT', 2, `${w.name} ${w.cal} patroni bilan o‘q otadi.`, 'Rasmiy TTX ma’lumotnomasi'));
       add(makeQ(nextId(), `${w.name} qurolining standart magazin (o‘q-dori) sig‘imi qancha?`, w.mag, pickOthers(allMags, w.mag, w.name + 'mag'), 'Qurol-yarogʼ TTX', 'COMBAT', 2, `${w.name} standart ta’minot sig‘imi: ${w.mag}.`, 'Rasmiy TTX ma’lumotnomasi'));
       add(makeQ(nextId(), `${w.name} qurolining mo‘ljalga olish (prisel) uzoqligi qancha?`, w.sight, pickOthers(allSights, w.sight, w.name + 'sgt'), 'Qurol-yarogʼ TTX', 'COMBAT', 2, `${w.name} priseli ${w.sight} gacha mo‘ljallangan.`, 'Rasmiy TTX ma’lumotnomasi'));
-      add(makeQ(nextId(), `${w.name} dan yakka nishonga samarali otish masofasi necha metr?`, w.eff, pickOthers(allEffs, w.eff, w.name + 'eff'), 'Otiş tayyorgarligi', 'COMBAT', 2, `${w.name} samarali otish uzoqligi: ${w.eff}.`, 'Otish tayyorgarligi qo‘llanmasi'));
+      add(makeQ(nextId(), `${w.name} dan yakka nishonga samarali otish masofasi necha metr?`, w.eff, pickOthers(allEffs, w.eff, w.name + 'eff'), 'Otish tayyorgarligi', 'COMBAT', 2, `${w.name} samarali otish uzoqligi: ${w.eff}.`, 'Otish tayyorgarligi qo‘llanmasi'));
       add(makeQ(nextId(), `${w.name} dan otilgan o‘q (granata)ning boshlang‘ich tezligi qancha?`, w.vel, pickOthers(allVels, w.vel, w.name + 'vel'), 'Qurol-yarogʼ TTX', 'COMBAT', 3, `${w.name} o‘qining boshlang‘ich tezligi: ${w.vel}.`, 'Rasmiy TTX ma’lumotnomasi'));
       add(makeQ(nextId(), `${w.name} qurolining umumiy uzunligi (shtiksiz) necha millimetr?`, w.len, pickOthers(allLens, w.len, w.name + 'len'), 'Qurol-yarogʼ TTX', 'COMBAT', 3, `${w.name} umumiy uzunligi: ${w.len}.`, 'Rasmiy TTX ma’lumotnomasi'));
       add(makeQ(nextId(), `${w.name} qurolining stvol uzunligi qancha?`, w.barrel, pickOthers(allBarrels, w.barrel, w.name + 'brl'), 'Qurol-yarogʼ TTX', 'COMBAT', 3, `${w.name} stvoli uzunligi: ${w.barrel}.`, 'Rasmiy TTX ma’lumotnomasi'));
@@ -460,8 +484,8 @@ function generateAll5000(): Question[] {
       add(makeQ(nextId(), `${w.name} qurolining otish tezligi (nazariy/jangovar) qancha?`, w.rate, pickOthers(allRates, w.rate, w.name + 'rat'), 'Qurol-yarogʼ TTX', 'COMBAT', 3, `${w.name} otish tezligi: ${w.rate}.`, 'Rasmiy TTX ma’lumotnomasi'));
       add(makeQ(nextId(), `${w.name} qaysi yilda qurollanishga qabul qilingan?`, `${w.year}-yil`, pickOthers(allYears, w.year, w.name + 'yr').map((x) => `${x}-yil`), 'Qurol-yarogʼ TTX', 'COMBAT', 2, `${w.name} ${w.year}-yilda qabul qilingan.`, 'Harbiy tarix va TTX'));
       add(makeQ(nextId(), `${w.name} qurolining bosh konstruktori kim?`, w.designer, pickOthers(allDesigners, w.designer, w.name + 'des'), 'Qurol-yarogʼ TTX', 'COMBAT', 2, `${w.name} konstruktori — ${w.designer}.`, 'Harbiy tarix va TTX'));
-      add(makeQ(nextId(), `${w.name} ning ko‘krak nishoniga to‘g‘ri otish masofasi necha metr?`, w.directChest, pickOthers(allDirectChest, w.directChest, w.name + 'dc'), 'Otiş tayyorgarligi', 'COMBAT', 3, `${w.name} ko‘krak nishoniga to‘g‘ri otish masofasi: ${w.directChest}.`, 'Ballistika qo‘llanmasi'));
-      add(makeQ(nextId(), `${w.name} ning yuguruvchi nishoniga to‘g‘ri otish masofasi qancha?`, w.directRun, pickOthers(allDirectRun, w.directRun, w.name + 'dr'), 'Otiş tayyorgarligi', 'COMBAT', 3, `${w.name} yuguruvchi nishoniga to‘g‘ri otish masofasi: ${w.directRun}.`, 'Ballistika qo‘llanmasi'));
+      add(makeQ(nextId(), `${w.name} ning ko‘krak nishoniga to‘g‘ri otish masofasi necha metr?`, w.directChest, pickOthers(allDirectChest, w.directChest, w.name + 'dc'), 'Otish tayyorgarligi', 'COMBAT', 3, `${w.name} ko‘krak nishoniga to‘g‘ri otish masofasi: ${w.directChest}.`, 'Ballistika qo‘llanmasi'));
+      add(makeQ(nextId(), `${w.name} ning yuguruvchi nishoniga to‘g‘ri otish masofasi qancha?`, w.directRun, pickOthers(allDirectRun, w.directRun, w.name + 'dr'), 'Otish tayyorgarligi', 'COMBAT', 3, `${w.name} yuguruvchi nishoniga to‘g‘ri otish masofasi: ${w.directRun}.`, 'Ballistika qo‘llanmasi'));
     }
 
     // 1c. Armored & Transport Vehicles matrix (12 vehicles × 6 specs)
@@ -581,7 +605,7 @@ function generateAll5000(): Question[] {
         ],
       },
       {
-        topic: 'Otiş tayyorgarligi',
+        topic: 'Otish tayyorgarligi',
         stems: [
           (i) => {
             const dist = 100 * (2 + (i % 9));
@@ -697,7 +721,7 @@ function generateAll5000(): Question[] {
     }
 
     // Final safety pool for any remaining combat slots: varied tactical distance/angle/ammo/medical briefings
-    const extras = ['Taktik tayyorgarlik', 'Harbiy rahbarlik va intizom', 'Xavfsizlik qoidalari', 'Razvedka tayyorgarligi', 'Aloqa tayyorgarligi', 'Qorovul va içki xizmat', 'Togʼ va desant tayyorgarligi'];
+    const extras = ['Taktik tayyorgarlik', 'Harbiy rahbarlik va intizom', 'Xavfsizlik qoidalari', 'Razvedka tayyorgarligi', 'Aloqa tayyorgarligi', 'Qorovul va ichki xizmat', 'Togʼ va desant tayyorgarligi'];
     let ei = 1;
     while (need() > 0 && ei < 3000) {
       const t = extras[ei % extras.length];
@@ -717,7 +741,7 @@ function generateAll5000(): Question[] {
       } else if (t === 'Harbiy rahbarlik va intizom') {
         const n = 2 + (ei % 30);
         add(makeQ(nextId(), `Motookchi vzvodining ${n} ta mashq soatidan iborat tayyorgarlik rejasida bir hafta necha 45 daqiqalik akademik dars bo‘ladi?`, `${Math.round((n * 60) / 45)} dars`, [`${n} dars`, `${n * 2} dars`, `${Math.max(1, n - 1)} dars`], t, 'COMBAT', 2, `1 akademik soat = 45 daqiqa; ${n} soat = ${n * 60} daqiqa.`, 'Harbiy pedagogika'));
-      } else if (t === 'Qorovul va içki xizmat') {
+      } else if (t === 'Qorovul va ichki xizmat') {
         const posts = 2 + (ei % 12);
         add(makeQ(nextId(), `Qorovulda ${posts} ta post (har birida 3 smena soqchi) qo‘riqlansa, faqat soqchilar uchun kamida nechta askar kerak?`, `${posts * 3} nafar`, [`${posts * 2} nafar`, `${posts * 4} nafar`, `${posts + 3} nafar`], t, 'COMBAT', 2, `3 smenali qorovulda har postga 3 soqchi: ${posts} × 3 = ${posts * 3}.`, 'Garnizon va qorovul nizomi'));
       } else {
@@ -893,7 +917,7 @@ function generateAll5000(): Question[] {
       for (const days of [18, 25, 33, 45, 50, 62, 75, 88, 95, 110, 125, 140, 165, 190, 220, 250, 300, 365]) {
         const end = (start + days) % 7;
         const wPool = shuffleWithSeed(weekdays.filter((w) => w !== weekdays[end]), `wd${start}-${days}`).slice(0, 3);
-        add(makeQ(nextId(), `Bugun ${weekdays[start]} bo‘lsa, ${days} kundan keyin haftaning qaysi kuni bo‘ladi?`, weekdays[end], wPool, 'Mantiqiy savollar', 'LOGIC', 2, `${days} mod 7 = ${days % 7}.`, 'Taqvim mantiqi'));
+        add(makeQ(nextId(), `Bugun ${weekdays[start]} bo‘lsa, ${days} kundan keyin haftaning qaysi kuni bo‘ladi?`, weekdays[end], wPool, 'Mantiqiy savollar', 'LOGIC', 2, `${days} ni 7 ga bo‘lganda qoldiq ${days % 7} chiqadi; ${weekdays[start]}dan ${days % 7} kun keyingisi — ${weekdays[end]}.`, 'Taqvim mantiqi (modul arifmetika)'));
       }
     }
 
@@ -1036,7 +1060,7 @@ function generateAll5000(): Question[] {
         if (rhs % c !== 0) continue;
         const d = rhs / c - x;
         if (d < 1) continue;
-        add(makeQ(nextId(), `${a}(x − ${b}) = ${c}(x + ${d}) tenglamani yeching. x = ?`, String(x), [String(x + 2), String(Math.max(1, x - 2)), String(x + 4)], 'Matematika', 'MATH', 2, `x = ${x} qiymati tenglamani qanoatlantiradi.`, 'Algebra'));
+        add(makeQ(nextId(), `${a}(x − ${b}) = ${c}(x + ${d}) tenglamani yeching. x = ?`, String(x), [String(x + 2), String(Math.max(1, x - 2)), String(x + 4)], 'Matematika', 'MATH', 2, `x = ${x} qiymati tenglamani qanoatlantiradi.`, 'Algebra asoslari (maktab kursi)'));
       }
     }
 
@@ -1078,7 +1102,7 @@ function generateAll5000(): Question[] {
     for (let num = 2020; num <= 2045 && need() > 0; num++) {
       for (const m of [3, 5, 7, 9, 11]) {
         const r = num % m;
-        add(makeQ(nextId(), `${num} sonini ${m} ga bo‘lgandagi qoldiqni toping.`, String(r), [String((r + 1) % m), String((r + 2) % m), String((r + 3) % m)], 'Matematika', 'MATH', 2, `${num} = ${Math.floor(num / m)}·${m} + ${r}.`, 'Sonlar nazariyasi'));
+        add(makeQ(nextId(), `${num} sonini ${m} ga bo‘lgandagi qoldiqni toping.`, String(r), m >= 4 ? [String((r + 1) % m), String((r + 2) % m), String((r + 3) % m)] : [String((r + 1) % m), String((r + 2) % m), String(m)], 'Matematika', 'MATH', 2, `${num} = ${Math.floor(num / m)}·${m} + ${r}.`, 'Sonlar nazariyasi'));
       }
     }
   });
@@ -1119,7 +1143,7 @@ function generateAll5000(): Question[] {
     for (let m = 2; m <= 20 && need() > 0; m += 2) {
       for (let mu = 1; mu <= 5 && need() > 0; mu++) {
         const F = Math.round(m * 10 * (mu / 10));
-        add(makeQ(nextId(), `g = 10 m/s². Massasi ${m} kg jism gorizontal sirtda sirpanmoqda (μ = 0,${mu}). Ishqalanish kuchi necha N?`, String(F), [String(F + 4), String(Math.max(1, F - 2)), String(m * 10)], 'Fizika', 'PHYSICS', 2, `F = μmg = 0,${mu}·${m}·10 = ${F} N.`, 'Dinamika'));
+        add(makeQ(nextId(), `g = 10 m/s². Massasi ${m} kg jism gorizontal sirtda sirpanmoqda (μ = 0,${mu}). Ishqalanish kuchi necha N?`, String(F), [String(F + 4), String(Math.max(1, F - 2)), String(m * 10)], 'Fizika', 'PHYSICS', 2, `F = μmg = 0,${mu}·${m}·10 = ${F} N.`, 'Klassik mexanika va dinamika'));
       }
     }
 

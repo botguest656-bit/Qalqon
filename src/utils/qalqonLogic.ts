@@ -81,9 +81,10 @@ export function shuffleArray<T>(list: T[]): T[] {
 
 export function formatTime(sec: number): string {
   const safe = Math.max(0, Math.floor(sec));
-  const m = String(Math.floor(safe / 60)).padStart(2, '0');
+  const h = Math.floor(safe / 3600);
+  const m = String(Math.floor((safe % 3600) / 60)).padStart(2, '0');
   const s = String(safe % 60).padStart(2, '0');
-  return `${m}:${s}`;
+  return h > 0 ? `${h}:${m}:${s}` : `${m}:${s}`;
 }
 
 export function formatNumberSpaced(n: number): string {
@@ -119,14 +120,36 @@ export function buildBalancedTicket(
  * Strictly sequential by section order: COMBAT (20) -> SPIRITUAL (10) -> LOGIC (10) -> MATH (5) -> PHYSICS (5).
  * Can be studied as a full 50-question ticket (`full50`) or split into 2 halves (`split25`, part 1 or 2).
  */
+export function getAvailableTicketCount(approvedQuestions: Question[]): number {
+  if (approvedQuestions.length === 0) return 0;
+  const blueprint = BLUEPRINTS.Q50;
+  const bySec: Record<SectionKey, number> = {
+    COMBAT: 0,
+    SPIRITUAL: 0,
+    LOGIC: 0,
+    MATH: 0,
+    PHYSICS: 0,
+  };
+  for (const q of approvedQuestions) {
+    if (q.section in bySec) bySec[q.section] += 1;
+  }
+  return Math.min(...SECTION_ORDER.map((sec) => Math.floor(bySec[sec] / blueprint[sec])));
+}
+
+/**
+ * Deterministic sequential 50-question tickets without modulo wrapping.
+ * Returns [] if ticketNumber is invalid or the bank lacks enough questions for that ticket.
+ * Can be studied as a full 50-question ticket (`full50`) or split into 2 halves (`split25`, part 1 or 2).
+ */
 export function buildNumberedTicket50(
   approvedQuestions: Question[],
   ticketNumber: number,
   splitMode: TicketSplitMode = 'full50',
   part = 1,
 ): Question[] {
+  if (!Number.isInteger(ticketNumber) || ticketNumber < 1) return [];
   const blueprint = BLUEPRINTS.Q50;
-  const idx0 = Math.max(0, Math.min(99, ticketNumber - 1));
+  const idx0 = ticketNumber - 1;
   const bySec: Record<SectionKey, Question[]> = {
     COMBAT: [],
     SPIRITUAL: [],
@@ -142,11 +165,9 @@ export function buildNumberedTicket50(
   for (const sec of SECTION_ORDER) {
     const count = blueprint[sec];
     const pool = bySec[sec];
-    if (pool.length === 0) continue;
-    const start = (idx0 * count) % Math.max(1, pool.length);
-    for (let i = 0; i < count; i++) {
-      full50.push(pool[(start + i) % pool.length]);
-    }
+    const start = idx0 * count;
+    if (pool.length < start + count) return [];
+    full50.push(...pool.slice(start, start + count));
   }
 
   if (splitMode === 'full50') return full50;
@@ -250,10 +271,13 @@ export const OFFICIAL_SCORE_WEIGHTS: Record<SectionKey, number> = {
   LOGIC: 1.0,
 };
 
-export function computeTotalScore140(testScore110: number, bonusScore30: number): number {
-  const safeTest = Math.max(0, Math.min(110, Number(testScore110) || 0));
-  const safeBonus = Math.max(0, Math.min(30, Number(bonusScore30) || 0));
-  return Math.round((safeTest + safeBonus) * 10) / 10;
+/**
+ * PQ-3215 (31.01.2020): Recommendation holders applying to Military HEIs receive
+ * an additional +50% of their collected test score (max +55 on 110 points).
+ */
+export function calculateMilitaryBonus50(rawBall: number): number {
+  const safe = Math.max(0, Math.min(110, Number(rawBall) || 0));
+  return Math.round(safe * 0.5 * 10) / 10;
 }
 
 export function buildWeakAreaQuiz(
@@ -275,6 +299,8 @@ export function calculateExamScore(
   correct: number;
   total: number;
   pct: number;
+  rawBall: number;
+  ballBySection: Record<SectionKey, number>;
   weightedScore: number;
   maxWeightedScore: number;
   sections: Partial<Record<SectionKey, { c: number; t: number; pts: number; maxPts: number }>>;
@@ -285,6 +311,13 @@ export function calculateExamScore(
   let correct = 0;
   let weightedScore = 0;
   let maxWeightedScore = 0;
+  const ballBySection: Record<SectionKey, number> = {
+    COMBAT: 0,
+    SPIRITUAL: 0,
+    LOGIC: 0,
+    MATH: 0,
+    PHYSICS: 0,
+  };
   const sections: Partial<Record<SectionKey, { c: number; t: number; pts: number; maxPts: number }>> = {};
   const topics: Record<string, { c: number; t: number }> = {};
   const wrongIds: string[] = [];
@@ -303,6 +336,7 @@ export function calculateExamScore(
     if (answers[idx] === q.answer) {
       correct += 1;
       weightedScore += w;
+      ballBySection[q.section] = Math.round((ballBySection[q.section] + w) * 10) / 10;
       sections[q.section]!.c += 1;
       sections[q.section]!.pts = Math.round((sections[q.section]!.pts + w) * 10) / 10;
       topics[q.topic].c += 1;
@@ -320,6 +354,8 @@ export function calculateExamScore(
     correct,
     total,
     pct,
+    rawBall: roundedWeighted,
+    ballBySection,
     weightedScore: roundedWeighted,
     maxWeightedScore: roundedMax,
     sections,
@@ -340,14 +376,14 @@ export function getNextSrsInterval(currentDays: number, wasCorrect: boolean): nu
 export function validateQuestionForPublish(q: Question): { ok: boolean; errors: string[] } {
   const errors: string[] = [];
   if (!q.text || q.text.trim().length < 5) errors.push("Savol matni juda qisqa.");
-  if (!Array.isArray(q.options) || q.options.length !== 4) errors.push("Savolda aynan 4 ta variant bölişi şart.");
+  if (!Array.isArray(q.options) || q.options.length !== 4) errors.push("Savolda aynan 4 ta variant boʻlishi shart.");
   const matches = q.options.filter((opt) => opt.trim() === q.answer.trim());
-  if (matches.length !== 1) errors.push("Savolda aynan 1 ta töğri javob bölişi şart.");
+  if (matches.length !== 1) errors.push("Savolda aynan 1 ta toʻgʻri javob boʻlishi shart.");
   if (new Set(q.options.map((o) => o.trim().toLowerCase())).size !== q.options.length) {
     errors.push("Bir xil takrorlangan variant mavjud.");
   }
-  if (!q.source || q.source.trim().length < 3) errors.push("Manba körsatilmagan savol naşr etilmaydi.");
-  if (!q.explanation || q.explanation.trim().length < 5) errors.push("İzohsiz savol naşr etilmaydi.");
+  if (!q.source || q.source.trim().length < 3) errors.push("Manba koʻrsatilmagan savol nashr etilmaydi.");
+  if (!q.explanation || q.explanation.trim().length < 5) errors.push("Izohsiz savol nashr etilmaydi.");
   return { ok: errors.length === 0, errors };
 }
 
@@ -358,12 +394,12 @@ export function build7DayStudyPlan(
   const pick = (i: number) => sorted[i]?.topic ?? 'Umumharbiy nizomlar';
   return [
     { day: 1, focus: pick(0), task: '25 ta mavzuviy savol + xatolar tahlili' },
-    { day: 2, focus: pick(1), task: 'Ensiklopediya maqolasi + 20 ta maşq' },
-    { day: 3, focus: pick(2), task: 'Xatolar daftaridan takrorlaş (1/3/7 kun)' },
+    { day: 2, focus: pick(1), task: 'Ensiklopediya maqolasi + 20 ta mashq' },
+    { day: 3, focus: pick(2), task: 'Xatolar daftaridan takrorlash (1/3/7 kun)' },
     { day: 4, focus: pick(0), task: '50 savollik bilet (vaqt bilan)' },
     { day: 5, focus: pick(3), task: 'Matematika va fizika formula takrori (20 savol)' },
-    { day: 6, focus: 'Mantiqiy savollar', task: 'Kunlik 10 savol + 25 talik tezkor maşq' },
-    { day: 7, focus: 'Umumiy nazorat', task: '100 savollik rasmiy simulyatsiya (150 daq.)' },
+    { day: 6, focus: 'Mantiqiy savollar', task: 'Kunlik 10 savol + 25 talik tezkor mashq' },
+    { day: 7, focus: 'Umumiy nazorat', task: '100 savollik rasmiy simulyatsiya (3 soat / 180 daq.)' },
   ];
 }
 
@@ -419,7 +455,7 @@ export function computeDashboardStats(history: ExamHistoryEntry[]) {
       .replace(' va transport', '')
       .replace(' va taʼminot', '')
       .replace(' va intizom', '')
-      .replace(' va içki xizmat', '')
+      .replace(' va ichki xizmat', '')
       .replace(' tayyorgarlik', '')
       .replace(' savollar', '')
       .replace(' asoslari', '')
@@ -467,7 +503,6 @@ export function computeDashboardStats(history: ExamHistoryEntry[]) {
   const latestExam = history.length > 0 ? history[0] : null;
   const totalExams = history.length;
   const totalQuestionsAnswered = history.reduce((acc, h) => acc + (h.total || 0), 0);
-  const passedCount = history.filter((h) => h.pct >= 70).length;
   const deltaVsAvg = latestExam ? latestExam.pct - avgPct : 0;
 
   // Time distribution across history (using actual recorded durationSec / sectionTime when available)
@@ -531,7 +566,6 @@ export function computeDashboardStats(history: ExamHistoryEntry[]) {
     latestExam,
     totalExams,
     totalQuestionsAnswered,
-    passedCount,
     deltaVsAvg,
     totalDurationSec,
     avgSecPerQ,

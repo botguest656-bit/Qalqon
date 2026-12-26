@@ -21,7 +21,7 @@ interface NavbarProps {
 }
 
 const LANG_OPTIONS: { code: LangCode; label: string }[] = [
-  { code: 'uz-latn', label: 'ÖZ' },
+  { code: 'uz-latn', label: 'OʻZ' },
   { code: 'uz-cyrl', label: 'ЎЗ' },
   { code: 'ru', label: 'RU' },
   { code: 'en', label: 'EN' },
@@ -115,7 +115,7 @@ export function Navbar({
             </button>
             <button
               type="button"
-              aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+              aria-label={mobileOpen ? localizeText('Menyuni yopish', lang) : localizeText('Menyuni ochish', lang)}
               aria-expanded={mobileOpen}
               onClick={() => setMobileOpen((v) => !v)}
               className="lg:hidden p-2 rounded-lg border border-[#D4A843]/25 bg-[#0C1914]/90 text-[#F5F2EB] hover:border-[#D4A843] cursor-pointer"
@@ -156,7 +156,7 @@ export function Navbar({
         <div className="max-w-[1280px] mx-auto px-4 sm:px-5 py-2 flex items-center justify-between gap-3 text-xs">
           <div className="hidden sm:flex items-center gap-2.5 text-[#A8B6AD] font-medium whitespace-nowrap">
             <ShieldAlert className="w-3.5 h-3.5 text-[#D4A843]" />
-            <span>{localizeText('Mustaqil öquv platformasi · Rasmiy davlat organi emas', lang)}</span>
+            <span>{localizeText('Mustaqil oʻquv platformasi · Rasmiy davlat organi emas', lang)}</span>
             {isAuthenticated && userEmail && (
               <>
                 <span className="text-[#4E5E55]">·</span>

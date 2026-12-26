@@ -1,13 +1,11 @@
 import {
   Activity,
   Award,
-  CheckCircle2,
   Clock,
   Gauge,
   Hourglass,
   TrendingDown,
   TrendingUp,
-  XCircle,
   Zap,
 } from 'lucide-react';
 import { useId } from 'react';
@@ -23,7 +21,6 @@ import {
   PolarRadiusAxis,
   Radar,
   RadarChart,
-  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -96,7 +93,6 @@ export function DashboardView({
       ];
 
   const latest = stats.latestExam;
-  const latestPassed = latest ? latest.pct >= 70 : false;
 
   return (
     <section className="max-w-[1240px] mx-auto px-5 py-10 pb-16 animate-fade-up">
@@ -133,19 +129,8 @@ export function DashboardView({
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span
-                  className={`inline-flex items-center gap-1 font-bold ${
-                    latestPassed ? 'text-emerald-300' : 'text-rose-300'
-                  }`}
-                >
-                  {latestPassed ? (
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                  ) : (
-                    <XCircle className="w-3.5 h-3.5" />
-                  )}
-                  {latestPassed
-                    ? localizeText('O‘tdi', lang)
-                    : localizeText('Qayta mashq', lang)}
+                <span className="font-mono-num text-emerald-300 font-semibold">
+                  {latest.weightedScore ?? latest.score}/{latest.maxWeightedScore ?? latest.total} {localizeText('ball', lang)}
                 </span>
                 <span className="font-mono-num text-slate-400 truncate max-w-[120px]">
                   {latest.date.slice(0, 10)}
@@ -206,10 +191,10 @@ export function DashboardView({
             </span>
           </div>
           <div className="text-[11px] text-slate-400">
-            {localizeText('Muvaffaqiyatli (≥70%):', lang)}{' '}
-            <strong className="font-mono-num text-emerald-300">
-              {stats.passedCount}/{stats.totalExams}
-            </strong>
+            {localizeText('Eng yaxshi:', lang)}{' '}
+            <strong className="font-mono-num text-pink-300">{stats.bestPct}%</strong> ·{' '}
+            {localizeText('O‘rtacha:', lang)}{' '}
+            <strong className="font-mono-num text-sky-300">{stats.avgPct}%</strong>
           </div>
         </div>
 
@@ -244,7 +229,7 @@ export function DashboardView({
             </h3>
             <p className="text-xs text-slate-400 leading-relaxed">
               {localizeText(
-                'Har bir savol uchun chegara 45 soniya. Eng tez va eng ko‘p vaqt ketgan bo‘limlar:',
+                'Eng tez va eng ko‘p vaqt ketgan bo‘limlar bo‘yicha taqqoslama:',
                 lang
               )}
             </p>
@@ -303,7 +288,6 @@ export function DashboardView({
             <h3 className="text-base font-bold text-white">
               {localizeText('Bo‘limlar bo‘yicha o‘rtacha javob vaqti (soniya)', lang)}
             </h3>
-            <span className="text-[11px] font-mono-num text-sky-300">Max: 45s</span>
           </div>
           {hasTimeData ? (
             <div className="h-[225px] w-full">
@@ -317,7 +301,7 @@ export function DashboardView({
                     tickLine={false}
                     tickFormatter={(v: string) => (v.length > 12 ? `${v.slice(0, 11)}…` : v)}
                   />
-                  <YAxis domain={[0, 45]} stroke="#94A3B8" fontSize={11} tickLine={false} unit="s" />
+                  <YAxis domain={[0, 'auto']} stroke="#94A3B8" fontSize={11} tickLine={false} unit="s" />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: '#0C1224',
@@ -327,12 +311,6 @@ export function DashboardView({
                       fontSize: '12px',
                     }}
                     formatter={(value) => [`${value}s`, localizeText('O‘rtacha vaqt', lang)]}
-                  />
-                  <ReferenceLine
-                    y={30}
-                    stroke="#EC4899"
-                    strokeDasharray="4 4"
-                    label={{ value: '30s', fill: '#F472B6', fontSize: 10, position: 'insideTopRight' }}
                   />
                   <Bar dataKey="avgSec" radius={[8, 8, 0, 0]} maxBarSize={48}>
                     {localizedTimeData.map((entry) => (
@@ -385,12 +363,6 @@ export function DashboardView({
                     fontSize: '12px',
                   }}
                   formatter={(value) => [`${value}%`, t.dashReadiness]}
-                />
-                <ReferenceLine
-                  y={70}
-                  stroke="#10B981"
-                  strokeDasharray="4 4"
-                  label={{ value: '70%', fill: '#34D399', fontSize: 10, position: 'insideTopRight' }}
                 />
                 <Area
                   type="monotone"
@@ -540,7 +512,7 @@ export function DashboardView({
           <div>
             <div className="text-xs font-medium text-slate-400">{t.dashReadiness}</div>
             <div className="text-xl font-bold text-white mt-0.5">
-              {stats.avgPct >= 70 ? t.dashGoodLevel : t.dashNeedPractice}
+              {stats.totalExams > 0 ? `${stats.avgPct}%` : t.dashNeedPractice}
             </div>
             <div className="text-xs font-mono-num text-emerald-300 mt-1.5">
               {xp} XP · {streak} {t.studyStreak}
@@ -637,11 +609,7 @@ export function DashboardView({
                       <td className="py-2.5 pr-3 text-right font-mono-num text-xs text-slate-400 whitespace-nowrap">
                         {h.durationSec ? formatTotalDuration(h.durationSec) : '—'}
                       </td>
-                      <td
-                        className={`py-2.5 text-right font-mono-num text-xs font-semibold whitespace-nowrap ${
-                          h.pct >= 70 ? 'text-emerald-300' : 'text-rose-300'
-                        }`}
-                      >
+                      <td className="py-2.5 text-right font-mono-num text-xs font-semibold whitespace-nowrap text-sky-200">
                         {h.score}/{h.total} ({h.pct}%)
                       </td>
                     </tr>

@@ -26,13 +26,19 @@ import { localizeText, type FullTranslations } from '../data/i18n';
 import {
   ENC_ENTRIES,
   LEGAL_META,
+  MILITARY_HEI_BONUS_RATE,
+  OFFICIAL_MAX_TEST_SCORE,
   OFFICIAL_WEIGHTS,
+  PQ3215_SOURCE_URL,
+  RECOMMENDATION_VALID_YEARS,
   SECTIONS,
   STUDY_WEIGHT_MAP,
+  UNIT_QUOTA_PCT,
 } from '../data/seed';
 import type { LangCode, PageId, SectionKey } from '../types/qalqon';
-import { computeTotalScore140 } from '../utils/qalqonLogic';
-import { FallbackShield2D } from './Shield3D';
+import { calculateMilitaryBonus50 } from '../utils/qalqonLogic';
+import { ErrorBoundary } from './ErrorBoundary';
+import { FallbackShield2D } from './FallbackShield2D';
 
 const Shield3D = lazy(() => import('./Shield3D'));
 
@@ -78,20 +84,19 @@ export function HomeView({
   onPracticeTopic,
   onOpenLogin,
 }: HomeViewProps) {
-  // Interactive 140-point calculator state
+  // Interactive PQ-3215 110-point calculator state
   const [cCombat, setCCombat] = useState(30);
   const [cSpiritual, setCSpiritual] = useState(15);
   const [cMath, setCMath] = useState(7);
   const [cPhysics, setCPhysics] = useState(7);
   const [cLogic, setCLogic] = useState(15);
-  const [cBonus, setCBonus] = useState(18);
   const [copied, setCopied] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   const calcTestScore = useMemo(
     () =>
       Math.min(
-        110,
+        OFFICIAL_MAX_TEST_SCORE,
         Math.round(
           (cCombat * OFFICIAL_WEIGHTS.COMBAT +
             cSpiritual * OFFICIAL_WEIGHTS.SPIRITUAL +
@@ -103,7 +108,8 @@ export function HomeView({
       ),
     [cCombat, cSpiritual, cMath, cPhysics, cLogic]
   );
-  const calcTotal140 = computeTotalScore140(calcTestScore, cBonus);
+  const militaryBonus = calculateMilitaryBonus50(calcTestScore);
+  const militaryTotal = Math.round((calcTestScore + militaryBonus) * 10) / 10;
 
   const chartData = useMemo(
     () =>
@@ -126,22 +132,24 @@ export function HomeView({
       a: LEGAL_META.disclaimer,
     },
     {
-      q: "110 ballik test hisobi qanday işlaydi?",
-      a: "Jangovar tayyorgarlik 40×1.2=48 ball, Ma'naviy-ma'rifiy 20×1.1=22 ball, Matematika 10×1=10 ball, Fizika 10×1=10 ball, Mantiqiy savollar 20×1=20 ball. Jami eng yuqori test natijasi — 110 ball.",
+      q: "110 ballik test hisobi qanday ishlaydi?",
+      a: `PQ-3215 (31.01.2020) ga muvofiq: Jangovar tayyorgarlik 40×1.2=48 ball, Ma'naviy-ma'rifiy 20×1.1=22 ball, Mantiqiy savollar 20×1=20 ball, Matematika 10×1=10 ball, Fizika 10×1=10 ball. Jami eng yuqori test natijasi — 110 ball, vaqt — 3 soat (180 daq.). Harbiy OTMga kirishda to'plangan ballga +${Math.round(MILITARY_HEI_BONUS_RATE * 100)}% qo'shimcha ball beriladi; fuqarolik OTMlarda esa alohida kvota bo'yicha tanlov o'tkaziladi.`,
     },
     {
-      q: "Diagnostika uçun röyxatdan ötiş kerakmi?",
-      a: "Yöq. 20 savollik va 15 daqiqalik bepul diagnostikani röyxatdan ötmasdan darhol boşlaş mumkin. Natijada kuçli va zaif mavzular hamda 7 kunlik reja körsatiladi.",
+      q: "Diagnostika uchun roʻyxatdan oʻtish kerakmi?",
+      a: "Yoʻq. 20 savollik va 15 daqiqalik bepul diagnostikani roʻyxatdan oʻtmasdan darhol boshlash mumkin. Natijada kuchli va zaif mavzular hamda 7 kunlik reja koʻrsatiladi.",
     },
     {
-      q: "Internet uzilib qolsa javoblar yöqoladimi?",
-      a: "Yöq. Test javoblari qurilmangizda avtomatik saqlanadi va internet qaytmagunça simulyatsiyani davom ettirişingiz mumkin.",
+      q: "Internet uzilib qolsa javoblar yoʻqoladimi?",
+      a: "Yoʻq. Test javoblari qurilmangizda avtomatik saqlanadi va internet qaytmaguncha simulyatsiyani davom ettirishingiz mumkin.",
     },
   ];
 
   const shareText = `Qalqon platformasida tayyorgarlik natijam: ${
-    lastTestScore110 > 0 ? `${lastTestScore110} / 110 ball` : `${calcTotal140} / 140 ball (kalkulyator)`
-  }. Siz ham bepul diagnostikani sinab köring!`;
+    lastTestScore110 > 0
+      ? `${lastTestScore110} / ${OFFICIAL_MAX_TEST_SCORE} ball`
+      : `${calcTestScore} / ${OFFICIAL_MAX_TEST_SCORE} ball (kalkulyator)`
+  }. Siz ham bepul diagnostikani sinab koʻring!`;
   const telegramHref = `https://t.me/share/url?url=${encodeURIComponent(
     typeof window !== 'undefined' ? window.location.origin : ''
   )}&text=${encodeURIComponent(shareText)}`;
@@ -164,7 +172,7 @@ export function HomeView({
           <div className="lg:col-span-7 space-y-6">
             <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-[0.08em] uppercase text-[#D4A843]">
               <ShieldAlert className="w-3.5 h-3.5" />
-              <span>{localizeText("Mustaqil öquv platformasi · davlat organi emas", lang)}</span>
+              <span>{localizeText("Mustaqil oʻquv platformasi · davlat organi emas", lang)}</span>
             </div>
 
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#F5F2EB] leading-[1.12] tracking-tight">
@@ -173,7 +181,7 @@ export function HomeView({
 
             <p className="text-base sm:text-lg text-[#A9B5AE] leading-relaxed max-w-[580px]">
               {localizeText(
-                "100 savol, 5 yönaliş, rasmiy ball hisobi (110 ball). 10 soniyada bepul diagnostikani boşlang va 7 kunlik şaxsiy rejangizni oling.",
+                "100 savol, 5 yoʻnalish, 3 soat (180 daq.), rasmiy ball hisobi (110 ball). Bepul diagnostikani boshlang va 7 kunlik shaxsiy rejangizni oling.",
                 lang
               )}
             </p>
@@ -185,7 +193,7 @@ export function HomeView({
                 className="btn-gold-primary px-6 py-3.5 rounded-xl text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Target className="w-4 h-4" />
-                <span>{localizeText("Bepul diagnostikani boşla", lang)}</span>
+                <span>{localizeText("Bepul diagnostikani boshla", lang)}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 
@@ -225,15 +233,17 @@ export function HomeView({
 
           <div className="lg:col-span-5 flex items-center justify-center">
             <div className="w-full max-w-[380px] h-[300px] sm:h-[360px] rounded-3xl border border-[#D6C7A9]/15 bg-[#0C1914]/55 relative overflow-hidden">
-              <Suspense fallback={<FallbackShield2D />}>
-                <Shield3D />
-              </Suspense>
+              <ErrorBoundary fallback={<FallbackShield2D />}>
+                <Suspense fallback={<FallbackShield2D />}>
+                  <Shield3D />
+                </Suspense>
+              </ErrorBoundary>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 40/20/10/10/20 DISTRIBUTION DIAGRAM + 140-POINT CALCULATOR */}
+      {/* 40/20/10/10/20 DISTRIBUTION DIAGRAM + PQ-3215 110-POINT CALCULATOR */}
       <section className="max-w-[1240px] mx-auto px-5 grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-6 qalqon-card p-6 space-y-5">
           <div>
@@ -298,28 +308,30 @@ export function HomeView({
             onClick={onStartTicket1}
             className="btn-sand-secondary px-4 py-2.5 rounded-xl text-xs inline-flex items-center gap-2 cursor-pointer"
           >
-            <span>{localizeText("1-biletni (50 savol) boşlaş", lang)}</span>
+            <span>{localizeText("1-biletni (50 savol) boshlash", lang)}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        {/* 140-point Calculator */}
+        {/* PQ-3215 110-point Calculator */}
         <div className="lg:col-span-6 qalqon-card p-6 space-y-5">
           <div className="flex items-start justify-between gap-4">
             <div>
               <div className="text-xs font-semibold uppercase tracking-[0.1em] text-[#49A57D] flex items-center gap-1.5">
                 <Calculator className="w-3.5 h-3.5" />
-                {localizeText("İnteraktiv kalkulyator", lang)}
+                {localizeText("Interaktiv kalkulyator · PQ-3215", lang)}
               </div>
               <h2 className="text-xl font-bold text-[#F5F2EB] mt-1">
-                {localizeText("140 ballik umumiy natija hisobi", lang)}
+                {localizeText("110 ballik test natijasi hisobi", lang)}
               </h2>
             </div>
             <div className="text-right">
               <div className="font-mono-num text-3xl font-extrabold gold-gradient-text">
-                {calcTotal140}
+                {calcTestScore}
               </div>
-              <div className="text-[11px] text-[#A9B5AE] font-mono-num">/ 140 ball</div>
+              <div className="text-[11px] text-[#A9B5AE] font-mono-num">
+                / {OFFICIAL_MAX_TEST_SCORE} ball
+              </div>
             </div>
           </div>
 
@@ -327,10 +339,9 @@ export function HomeView({
             {[
               { label: 'Jangovar tayyorgarlik (×1.2)', value: cCombat, max: 40, set: setCCombat },
               { label: "Ma'naviy-ma'rifiy (×1.1)", value: cSpiritual, max: 20, set: setCSpiritual },
+              { label: 'Mantiqiy savollar (×1.0)', value: cLogic, max: 20, set: setCLogic },
               { label: 'Matematika (×1.0)', value: cMath, max: 10, set: setCMath },
               { label: 'Fizika (×1.0)', value: cPhysics, max: 10, set: setCPhysics },
-              { label: 'Mantiqiy savollar (×1.0)', value: cLogic, max: 20, set: setCLogic },
-              { label: "Xizmat va qo'şimça ballar (max 30)", value: cBonus, max: 30, set: setCBonus },
             ].map((row) => (
               <label key={row.label} className="block space-y-1">
                 <div className="flex items-center justify-between text-[#D6C7A9]">
@@ -351,16 +362,43 @@ export function HomeView({
             ))}
           </div>
 
-          <div className="flex items-center justify-between pt-3 border-t border-[#D6C7A9]/15 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <div className="rounded-xl border border-[#49A57D]/30 bg-[#07100D]/75 p-3">
+              <div className="text-[#49A57D] font-semibold">
+                {localizeText(`Harbiy OTM (+${Math.round(MILITARY_HEI_BONUS_RATE * 100)}%)`, lang)}
+              </div>
+              <div className="font-mono-num text-sm font-bold text-[#F5F2EB] mt-0.5">
+                {calcTestScore} + {militaryBonus} = {militaryTotal} ball
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#D6C7A9]/20 bg-[#07100D]/75 p-3">
+              <div className="text-[#D4A843] font-semibold">
+                {localizeText('Fuqarolik OTM', lang)}
+              </div>
+              <div className="text-[#A9B5AE] mt-0.5 leading-snug">
+                {localizeText('Foizli ustama berilmaydi; alohida qabul kvotasi.', lang)}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#D6C7A9]/15 text-xs">
             <span className="text-[#A9B5AE]">
-              {localizeText(`Test bali: ${calcTestScore} / 110 · Xizmat bali: ${cBonus} / 30`, lang)}
+              {localizeText(`Qism kvotasi: ${UNIT_QUOTA_PCT}% · Amal qilishi: ${RECOMMENDATION_VALID_YEARS} yil · `, lang)}
+              <a
+                href={PQ3215_SOURCE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#D4A843] hover:underline font-mono-num"
+              >
+                PQ-3215 (31.01.2020)
+              </a>
             </span>
             <button
               type="button"
               onClick={onStartDiagnostic20}
               className="text-[#D4A843] font-semibold hover:underline cursor-pointer"
             >
-              {localizeText("Taxminiy balni tekşir", lang)}
+              {localizeText("Taxminiy balni tekshir", lang)}
             </button>
           </div>
         </div>
@@ -372,10 +410,10 @@ export function HomeView({
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
             <div>
               <div className="text-xs font-semibold uppercase tracking-[0.1em] text-[#D4A843]">
-                {localizeText("Öquv xaritasi (bu rasmiy taqsimot emas)", lang)}
+                {localizeText("Oʻquv xaritasi (bu rasmiy taqsimot emas)", lang)}
               </div>
               <h2 className="text-xl font-bold text-[#F5F2EB] mt-1">
-                {localizeText("Mavzular va öquv vaznlari", lang)}
+                {localizeText("Mavzular va oʻquv vaznlari", lang)}
               </h2>
             </div>
             <button
@@ -383,7 +421,7 @@ export function HomeView({
               onClick={() => onNavigate('topics')}
               className="text-xs font-semibold text-[#D4A843] hover:underline cursor-pointer"
             >
-              {localizeText("Barça 24 fanni köriş →", lang)}
+              {localizeText("Barcha 24 fanni koʻrish →", lang)}
             </button>
           </div>
 
@@ -417,7 +455,7 @@ export function HomeView({
             <div className="flex items-center justify-between">
               <div className="text-xs font-semibold uppercase tracking-[0.1em] text-[#49A57D] flex items-center gap-1.5">
                 <Flame className="w-3.5 h-3.5" />
-                {localizeText("Kunlik çellenj", lang)}
+                {localizeText("Kunlik chellenj", lang)}
               </div>
               <span className="font-mono-num text-xs text-[#D4A843]">
                 {streak} {localizeText("kun", lang)}
@@ -429,7 +467,7 @@ export function HomeView({
             </h3>
             <p className="text-xs text-[#A9B5AE] leading-relaxed">
               {localizeText(
-                "Haftalik liga halol: faqat şu hafta işlagan ishtirokçilar körinadi. Heç qanday uydirma raqib yoki soxta reyting yöq.",
+                "Haftalik liga halol: faqat shu hafta ishlagan ishtirokchilar koʻrinadi. Hech qanday uydirma raqib yoki soxta reyting yoʻq.",
                 lang
               )}
             </p>
@@ -453,7 +491,7 @@ export function HomeView({
               onClick={onStartDaily10}
               className="btn-gold-primary w-full py-3 rounded-xl text-xs font-bold cursor-pointer"
             >
-              {localizeText("Kunlik 10 savolni boşlaş", lang)}
+              {localizeText("Kunlik 10 savolni boshlash", lang)}
             </button>
             {!isAuthenticated && onOpenLogin && (
               <button
@@ -461,7 +499,7 @@ export function HomeView({
                 onClick={onOpenLogin}
                 className="btn-sand-secondary w-full py-2.5 rounded-xl text-xs cursor-pointer"
               >
-                {localizeText("Tizimga kiriş (natijani saqlaş)", lang)}
+                {localizeText("Tizimga kirish (natijani saqlash)", lang)}
               </button>
             )}
           </div>
@@ -485,7 +523,7 @@ export function HomeView({
             onClick={() => onNavigate('encyclopedia')}
             className="text-xs font-semibold text-[#D4A843] hover:underline cursor-pointer"
           >
-            {localizeText("Hammasini köriş →", lang)}
+            {localizeText("Hammasini koʻrish →", lang)}
           </button>
         </div>
 
@@ -503,6 +541,7 @@ export function HomeView({
                     src={art.image}
                     alt={localizeText(art.imageAlt || art.title, lang)}
                     loading="lazy"
+                    referrerPolicy="no-referrer"
                     className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                   />
                 </div>
@@ -538,6 +577,7 @@ export function HomeView({
             <div key={item.q} className="qalqon-card overflow-hidden">
               <button
                 type="button"
+                aria-expanded={openFaq === idx}
                 onClick={() => setOpenFaq(openFaq === idx ? null : idx)}
                 className="w-full px-5 py-4 text-left flex items-center justify-between gap-3 cursor-pointer"
               >
@@ -562,10 +602,10 @@ export function HomeView({
         <div className="lg:col-span-5 qalqon-card p-6 aurora-border flex flex-col justify-between gap-5">
           <div className="space-y-2.5">
             <div className="text-xs font-semibold uppercase tracking-[0.1em] text-[#D4A843]">
-              {localizeText("Natijani ulaşiş", lang)}
+              {localizeText("Natijani ulashish", lang)}
             </div>
             <h3 className="text-xl font-bold text-[#F5F2EB]">
-              {localizeText("Döstingizga Telegram orqali yuboring", lang)}
+              {localizeText("Doʻstingizga Telegram orqali yuboring", lang)}
             </h3>
             <p className="text-xs text-[#A9B5AE] leading-relaxed">
               {localizeText(shareText, lang)}
@@ -580,7 +620,7 @@ export function HomeView({
               className="btn-gold-primary flex-1 py-3 px-4 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>{localizeText("Telegram orqali ulaşiş", lang)}</span>
+              <span>{localizeText("Telegram orqali ulashish", lang)}</span>
             </a>
             <button
               type="button"
@@ -588,7 +628,7 @@ export function HomeView({
               className="btn-sand-secondary py-3 px-4 rounded-xl text-xs inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-[#49A57D]" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? localizeText("Nusxalandi", lang) : localizeText("Nusxa oliş", lang)}</span>
+              <span>{copied ? localizeText("Nusxalandi", lang) : localizeText("Nusxa olish", lang)}</span>
             </button>
           </div>
         </div>
